@@ -35,23 +35,40 @@ class SketchmindDB extends Dexie {
 
 export const db = new SketchmindDB();
 
-const newId = () =>
+export const newBoardId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 
+/** An unsaved, empty board. It's only written to IndexedDB once something is drawn on it. */
+export function draftBoard(): Board {
+  const now = Date.now();
+  return {
+    id: newBoardId(),
+    name: 'Untitled board',
+    theme: 'blue',
+    createdAt: now,
+    updatedAt: now,
+    elements: [],
+    files: {},
+  };
+}
+
 export async function createBoard(
-  init: Partial<Pick<Board, 'name' | 'theme' | 'elements' | 'files'>> = {},
+  init: Partial<
+    Pick<Board, 'id' | 'name' | 'theme' | 'elements' | 'files' | 'createdAt' | 'view'>
+  > = {},
 ): Promise<string> {
   const now = Date.now();
   const board: Board = {
-    id: newId(),
+    id: init.id ?? newBoardId(),
     name: init.name?.trim() || 'Untitled board',
     theme: init.theme ?? 'blue',
-    createdAt: now,
+    createdAt: init.createdAt ?? now,
     updatedAt: now,
     elements: init.elements ?? [],
     files: init.files ?? {},
+    ...(init.view ? { view: init.view } : {}),
   };
   await db.boards.add(board);
   return board.id;

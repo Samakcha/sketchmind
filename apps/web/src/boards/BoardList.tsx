@@ -6,11 +6,10 @@ import { THEMES } from '../theme/blueprint';
 import { createBoard, deleteBoard, listBoards, renameBoard, type BoardSummary } from './db';
 import { SAMPLE_BOARDS } from './samples';
 
-export function BoardList({ onOpen }: { onOpen: (id: string) => void }) {
+export function BoardList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () => void }) {
   const boards = useLiveQuery(listBoards, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const create = async () => onOpen(await createBoard());
   const loadSample = async (id: string) => {
     const s = SAMPLE_BOARDS.find((x) => x.id === id)!;
     onOpen(
@@ -48,7 +47,7 @@ export function BoardList({ onOpen }: { onOpen: (id: string) => void }) {
       <main className="mx-auto max-w-5xl px-6 py-8">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-[15px] font-semibold">Your boards</h2>
-          <button type="button" className="sm-btn-primary" onClick={create}>
+          <button type="button" className="sm-btn-primary" onClick={onNew}>
             + New board
           </button>
         </div>
@@ -105,7 +104,9 @@ function BoardCard({ board, onOpen }: { board: BoardSummary; onOpen: () => void 
     <li className="sm-card">
       <button type="button" className="block w-full text-left" onClick={onOpen} disabled={renaming}>
         <span className="sm-card-thumb" style={{ background: THEMES[board.theme].background }}>
-          <span className="sm-card-count">{board.elementCount} items</span>
+          <span className="sm-card-count">
+            {board.elementCount} {board.elementCount === 1 ? 'item' : 'items'}
+          </span>
         </span>
       </button>
       <div className="flex items-center gap-2 px-4 py-3">

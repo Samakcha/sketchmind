@@ -1,53 +1,87 @@
 import { useEffect, useState } from 'react';
 import { BoardList } from '../boards/BoardList';
-import { db, type Board } from '../boards/db';
+import { db, draftBoard, type Board } from '../boards/db';
 import { BoardView } from '../canvas/BoardView';
 
-/** Tiny hash router: #/b/<id> opens a board, anything else shows the list. */
+type Route = { name: 'draft' } | { name: 'list' } | { name: 'board'; id: string };
+
+/**
+ * Tiny hash router.
+ *   (no hash) or #/new  → a fresh, empty board (saved once you draw on it)
+ *   #/boards            → the board list
+ *   #/b/<id>            → a saved board
+ */
+function readRoute(): Route {
+  const h = window.location.hash;
+  const id = h.match(/^#\/b\/([\w-]+)/)?.[1];
+  if (id) return { name: 'board', id };
+  if (h.startsWith('#/boards')) return { name: 'list' };
+  return { name: 'draft' };
+}
+
 function useHashRoute() {
-  const read = () => window.location.hash.match(/^#\/b\/([\w-]+)/)?.[1] ?? null;
-  const [boardId, setBoardId] = useState(read);
+  const [route, setRoute] = useState(readRoute);
+  // Bumped on every navigation so "#/new" twice in a row still gives a new draft.
+  const [visit, setVisit] = useState(0);
   useEffect(() => {
-    const onHash = () => setBoardId(read());
+    const onHash = () => {
+      setRoute(readRoute());
+      setVisit((v) => v + 1);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const go = (id: string | null) => {
-    window.location.hash = id ? `/b/${id}` : '';
-  };
-  return [boardId, go] as const;
+  return [route, visit] as const;
 }
 
+const go = {
+  list: () => (window.location.hash = '/boards'),
+  board: (id: string) => (window.location.hash = `/b/${id}`),
+  draft: () => (window.location.hash = '/new'),
+};
+
 export function App() {
-  const [boardId, go] = useHashRoute();
+  const [route, visit] = useHashRoute();
   const [board, setBoard] = useState<Board | null | undefined>(undefined);
+  const [isDraft, setIsDraft] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    if (!boardId) {
-      setBoard(undefined);
-      return;
-    }
     setBoard(undefined);
-    void db.boards.get(boardId).then((b) => !cancelled && setBoard(b ?? null));
+    if (route.name === 'draft') {
+      setIsDraft(true);
+      setBoard(draftBoard());
+    } else if (route.name === 'board') {
+      setIsDraft(false);
+      void db.boards.get(route.id).then((b) => !cancelled && setBoard(b ?? null));
+    }
     return () => {
       cancelled = true;
     };
-  }, [boardId]);
+  }, [route, visit]);
 
-  if (!boardId) return <BoardList onOpen={(id) => go(id)} />;
+  if (route.name === 'list') return <BoardList onOpen={go.board} onNew={go.draft} />;
   if (board === undefined) return null;
   if (board === null) {
     return (
       <div className="sm-home grid place-items-center" data-theme="light">
         <div className="text-center">
           <p className="mb-3">That board doesn't exist anymore.</p>
-          <button type="button" className="sm-btn-primary" onClick={() => go(null)}>
+          <button type="button" className="sm-btn-primary" onClick={go.list}>
             Back to boards
           </button>
         </div>
       </div>
     );
   }
-  return <BoardView key={board.id} board={board} onExit={() => go(null)} />;
+  return (
+    <BoardView
+      key={board.id}
+      board={board}
+      isDraft={isDraft}
+      // Once a draft is saved, give it its real address without reloading the view.
+      onCreated={(id) => window.history.replaceState(null, '', `#/b/${id}`)}
+      onExit={go.list}
+    />
+  );
 }

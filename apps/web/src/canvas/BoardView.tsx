@@ -20,6 +20,7 @@ import type { AIAction, BoardGraph } from '@sketchmind/shared';
 import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
 import { useAI } from '../ai/useAI';
 import {
+  createBoard,
   renameBoard,
   saveBoardScene,
   saveBoardView,
@@ -37,6 +38,10 @@ import { TitleBlock } from './TitleBlock';
 
 interface Props {
   board: Board;
+  /** A new board that isn't stored yet: it's saved the first time something is drawn. */
+  isDraft?: boolean;
+  /** Called once a draft has been saved for the first time. */
+  onCreated?: (id: string) => void;
   onExit: () => void;
 }
 
@@ -48,7 +53,7 @@ interface FabPos {
 
 const GRID = 20; // scene px per small square; every 5th line is stronger
 
-export function BoardView({ board, onExit }: Props) {
+export function BoardView({ board, isDraft = false, onCreated, onExit }: Props) {
   const prefs = usePrefs();
   const [api, setApi] = useState<ExcalidrawAPI | null>(null);
   const [theme, setTheme] = useState<BoardTheme>(board.theme);
@@ -105,14 +110,45 @@ export function BoardView({ board, onExit }: Props) {
     null,
   );
 
+  // A draft lives only in memory until its first real drawing; then it's created
+  // in IndexedDB (with its current name and theme) and saved normally from then on.
+  const persisted = useRef(!isDraft);
+  const creating = useRef(false);
+  const nameRef = useRef(name);
+  nameRef.current = name;
+
   const flush = useCallback(() => {
     clearTimeout(saveTimer.current);
-    if (pending.current) {
-      const { elements, files } = pending.current;
+    if (!pending.current || creating.current) return;
+    const { elements, files } = pending.current;
+    if (persisted.current) {
       pending.current = null;
       void saveBoardScene(board.id, elements, files);
+      return;
     }
-  }, [board.id]);
+    // Still a draft: wait until there's something on it.
+    if (!elements.some((e) => !e.isDeleted)) return;
+    pending.current = null;
+    creating.current = true;
+    void createBoard({
+      id: board.id,
+      name: nameRef.current,
+      theme: themeRef.current,
+      createdAt: board.createdAt,
+      elements,
+      files,
+      view: viewRef.current,
+    })
+      .then(() => {
+        persisted.current = true;
+        onCreated?.(board.id);
+      })
+      .finally(() => {
+        creating.current = false;
+        // Anything drawn while the board was being created.
+        if (pending.current) flush();
+      });
+  }, [board.id, board.createdAt, onCreated]);
 
   useEffect(() => {
     window.addEventListener('beforeunload', flush);
@@ -132,7 +168,9 @@ export function BoardView({ board, onExit }: Props) {
       if (v.scrollX !== cur.scrollX || v.scrollY !== cur.scrollY || v.zoom !== cur.zoom) {
         paintViewport(v);
         clearTimeout(viewTimer.current);
-        viewTimer.current = setTimeout(() => void saveBoardView(board.id, v), 800);
+        viewTimer.current = setTimeout(() => {
+          if (persisted.current) void saveBoardView(board.id, v);
+        }, 800);
       }
 
       const version = getSceneVersion(elements);
@@ -283,7 +321,7 @@ export function BoardView({ board, onExit }: Props) {
 
   const changeTheme = (t: BoardTheme) => {
     setTheme(t);
-    void setBoardTheme(board.id, t);
+    if (persisted.current) void setBoardTheme(board.id, t);
   };
 
   const runAction = useCallback(
@@ -338,7 +376,7 @@ export function BoardView({ board, onExit }: Props) {
             value={name}
             onSave={(n) => {
               setName(n.trim() || 'Untitled board');
-              void renameBoard(board.id, n);
+              if (persisted.current) void renameBoard(board.id, n);
             }}
           />
         </div>
