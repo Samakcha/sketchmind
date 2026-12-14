@@ -1,0 +1,561 @@
+/*
+ * Tailwind without its global reset (preflight), so it can't restyle
+ * Excalidraw. Our own small reset below is scoped to our elements.
+ */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* `dark:` follows the board: Blueprint Black uses the dark UI. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    font-family:
+      Inter,
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      'Helvetica Neue',
+      Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  :where(.sm-app, .sm-home, .sm-modal, .sm-titleblock, .sm-pens, .sm-fab) *,
+  :where(.sm-app, .sm-home, .sm-modal) {
+    box-sizing: border-box;
+  }
+  :where(.sm-app, .sm-home, .sm-modal) :where(h1, h2, h3, p, ul, fieldset, legend) {
+    margin: 0;
+    padding: 0;
+  }
+  :where(.sm-app, .sm-home, .sm-modal) :where(ul) {
+    list-style: none;
+  }
+  :where(.sm-app, .sm-home, .sm-modal) :where(fieldset) {
+    border: 0;
+  }
+  :where(.sm-app, .sm-home, .sm-modal, .sm-titleblock, .sm-pens) :where(button) {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  :where(.sm-app, .sm-home, .sm-modal) :where(button:disabled) {
+    cursor: default;
+  }
+}
+
+@layer components {
+  /* ── App shell ─────────────────────────────────────────── */
+  .sm-app {
+    --sm-bg: #ffffff;
+    --sm-fg: #0f172a;
+    --sm-muted: #64748b;
+    --sm-line: rgb(0 0 0 / 0.1);
+    --sm-hover: rgb(0 0 0 / 0.05);
+    --sm-accent: #1e5fd8;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: var(--sm-fg);
+    background: var(--sm-bg);
+  }
+  .sm-app[data-theme='dark'] {
+    --sm-bg: #1c1c1f;
+    --sm-fg: #e5e7eb;
+    --sm-muted: #9ca3af;
+    --sm-line: rgb(255 255 255 / 0.1);
+    --sm-hover: rgb(255 255 255 / 0.07);
+    --sm-accent: #4c9aff;
+  }
+  .sm-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    height: 48px;
+    padding: 0 0.75rem;
+    border-bottom: 1px solid var(--sm-line);
+    flex-shrink: 0;
+  }
+  .sm-body {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* ── Board: rulers, grid, Excalidraw ─────────────────── */
+  .sm-board {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .sm-canvas {
+    position: absolute;
+    overflow: hidden;
+  }
+  .sm-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    --grid-small: 20px;
+    --grid-big: 100px;
+    --grid-x: 0px;
+    --grid-y: 0px;
+    --grid-small-alpha: 0.09;
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.2) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.2) 1px, transparent 1px),
+      linear-gradient(to right, rgb(255 255 255 / var(--grid-small-alpha)) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / var(--grid-small-alpha)) 1px, transparent 1px);
+    background-size:
+      var(--grid-big) var(--grid-big),
+      var(--grid-big) var(--grid-big),
+      var(--grid-small) var(--grid-small),
+      var(--grid-small) var(--grid-small);
+    background-position: var(--grid-x) var(--grid-y);
+  }
+  /* ── Title block (top-right) ─────────────────────────── */
+  .sm-titleblock {
+    width: 250px;
+    border: 1.5px solid;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    line-height: 1.2;
+    pointer-events: auto;
+    user-select: none;
+  }
+  .sm-tb-row {
+    padding: 5px 8px;
+    border-top: 1px solid;
+    border-color: inherit;
+  }
+  .sm-tb-row:first-child {
+    border-top: 0;
+  }
+  .sm-tb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sm-tb-cell {
+    display: block;
+    padding: 5px 8px;
+    min-width: 0;
+  }
+  .sm-tb-label {
+    display: block;
+    font-size: 8px;
+    letter-spacing: 0.15em;
+    opacity: 0.75;
+    margin-bottom: 1px;
+  }
+
+  /* ── Pen picker (Excalidraw footer) ──────────────────── */
+  .sm-pens {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--island-bg-color, #fff);
+    box-shadow: var(--shadow-island);
+    font-size: 12px;
+    color: var(--text-primary-color, #1b1b1f);
+  }
+  .sm-pens-label {
+    padding: 0 6px;
+    opacity: 0.7;
+  }
+  .sm-pen {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 8px !important;
+    border-radius: 7px;
+  }
+  .sm-pen:hover {
+    background: var(--button-hover-bg, rgb(0 0 0 / 0.05)) !important;
+  }
+  .sm-pen[data-active='true'] {
+    background: var(--color-surface-primary-container, #e0dfff) !important;
+    font-weight: 600;
+  }
+  .sm-pen-swatch {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1px solid rgb(127 127 127 / 0.6);
+  }
+
+  /* ── Floating AI button ──────────────────────────────── */
+  .sm-fab {
+    position: absolute;
+    z-index: 5;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 0;
+    font:
+      600 13px ui-sans-serif,
+      system-ui,
+      sans-serif;
+    color: #fff;
+    background: linear-gradient(135deg, #7c3aed, #2563eb);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .sm-fab:hover {
+    filter: brightness(1.1);
+  }
+
+  /* ── AI panel ────────────────────────────────────────── */
+  .sm-panel {
+    display: flex;
+    flex-direction: column;
+    width: 360px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--sm-line);
+    background: var(--sm-bg);
+    color: var(--sm-fg);
+  }
+  @media (max-width: 768px) {
+    .sm-panel {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      width: auto;
+      height: 55%;
+      border-left: 0;
+      border-top: 1px solid var(--sm-line);
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -8px 30px rgb(0 0 0 / 0.25);
+    }
+  }
+  .sm-action {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: 10px 12px !important;
+    border-radius: 10px;
+    border: 1px solid var(--sm-line) !important;
+    text-align: left;
+    font-size: 14px;
+  }
+  .sm-action:hover:not(:disabled) {
+    background: var(--sm-hover) !important;
+    border-color: var(--sm-accent) !important;
+  }
+  .sm-action:disabled {
+    opacity: 0.55;
+  }
+  .sm-issue {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px !important;
+    border-radius: 10px;
+    border: 1px solid var(--sm-line) !important;
+  }
+  .sm-issue:hover:not(:disabled) {
+    background: var(--sm-hover) !important;
+  }
+  .sm-badge {
+    flex-shrink: 0;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--sm-hover);
+    color: var(--sm-muted);
+  }
+  .sm-chip {
+    font-size: 11px !important;
+    padding: 2px 8px !important;
+    border-radius: 999px;
+    background: var(--sm-hover) !important;
+    color: var(--sm-muted) !important;
+  }
+  .sm-ref {
+    display: inline-block;
+    font:
+      600 11px ui-monospace,
+      monospace !important;
+    padding: 0 5px !important;
+    margin: 0 1px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--sm-accent) 15%, transparent) !important;
+    color: var(--sm-accent) !important;
+    vertical-align: 1px;
+  }
+  .sm-markdown {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .sm-markdown > * + * {
+    margin-top: 0.6em !important;
+  }
+  .sm-markdown ul,
+  .sm-markdown ol {
+    padding-left: 1.2em !important;
+  }
+  .sm-markdown ul {
+    list-style: disc !important;
+  }
+  .sm-markdown ol {
+    list-style: decimal !important;
+  }
+  .sm-markdown li + li {
+    margin-top: 0.25em;
+  }
+  .sm-markdown h1,
+  .sm-markdown h2,
+  .sm-markdown h3 {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .sm-markdown code {
+    font-size: 12px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--sm-hover);
+  }
+  .sm-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: sm-spin 0.8s linear infinite;
+  }
+  @keyframes sm-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* ── Buttons & inputs ────────────────────────────────── */
+  .sm-btn,
+  .sm-btn-primary,
+  .sm-btn-ghost,
+  .sm-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px !important;
+    border-radius: 8px;
+    font-size: 13px !important;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .sm-btn {
+    border: 1px solid var(--sm-line) !important;
+  }
+  .sm-btn:hover,
+  .sm-btn-ghost:hover,
+  .sm-btn-ghost[data-active='true'] {
+    background: var(--sm-hover, rgb(0 0 0 / 0.05)) !important;
+  }
+  .sm-btn-primary {
+    background: #1e5fd8 !important;
+    color: #fff !important;
+  }
+  .sm-btn-primary:hover {
+    background: #1a52bd !important;
+  }
+  .sm-btn-danger {
+    background: #dc2626 !important;
+    color: #fff !important;
+  }
+  .sm-icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    font-size: 15px;
+  }
+  .sm-icon-btn:hover {
+    background: var(--sm-hover, rgb(0 0 0 / 0.05)) !important;
+  }
+  .sm-title {
+    max-width: 40vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    padding: 4px 8px !important;
+    border-radius: 6px;
+  }
+  .sm-title:hover {
+    background: var(--sm-hover) !important;
+  }
+  .sm-title-input,
+  .sm-input {
+    width: 100%;
+    font: inherit;
+    font-size: 14px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.15));
+    background: transparent;
+    color: inherit;
+    outline: none;
+  }
+  .sm-title-input {
+    width: min(40vw, 320px);
+    font-weight: 600;
+  }
+  .sm-title-input:focus,
+  .sm-input:focus {
+    border-color: #1e5fd8;
+    box-shadow: 0 0 0 3px rgb(30 95 216 / 0.2);
+  }
+  .sm-segment {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--sm-hover);
+  }
+  .sm-segment button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px !important;
+    border-radius: 7px;
+    font-size: 13px !important;
+  }
+  .sm-segment button[data-active='true'] {
+    background: var(--sm-bg) !important;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+    font-weight: 600;
+  }
+  .sm-seg-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid rgb(127 127 127 / 0.5);
+  }
+
+  /* ── Home (board list) ───────────────────────────────── */
+  .sm-home {
+    min-height: 100%;
+    background: #f6f7f9;
+    color: #0f172a;
+    overflow-y: auto;
+  }
+  .sm-card {
+    display: block;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #fff;
+    border: 1px solid rgb(0 0 0 / 0.08) !important;
+    transition: box-shadow 0.15s;
+  }
+  .sm-card:hover {
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.08);
+  }
+  .sm-card-thumb {
+    position: relative;
+    display: block;
+    height: 110px;
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.15) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.15) 1px, transparent 1px) !important;
+    background-size: 14px 14px !important;
+  }
+  .sm-card-count {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    font-size: 11px;
+    color: #fff;
+    opacity: 0.85;
+  }
+
+  /* ── Modal ───────────────────────────────────────────── */
+  .sm-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 0.4);
+  }
+  .sm-modal {
+    width: min(460px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 20px;
+    border-radius: 16px;
+    background: var(--sm-bg, #fff);
+    color: var(--sm-fg, #0f172a);
+    box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+  }
+  .sm-field-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .sm-radio {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.1));
+    cursor: pointer;
+  }
+  .sm-radio[data-active='true'] {
+    border-color: #1e5fd8;
+  }
+  .sm-radio input {
+    margin-top: 3px;
+  }
+}
+
+/*
+ * Overrides of Excalidraw's own styles. These stay outside any @layer:
+ * Excalidraw's CSS is unlayered, and unlayered rules beat layered ones.
+ */
+/* The board colour comes from our layer, not Excalidraw's, and strokes must
+   keep their real colour in dark mode (Excalidraw normally inverts the canvas). */
+.sm-canvas .excalidraw {
+  --theme-filter: none;
+  background: transparent;
+}
+.sm-canvas .excalidraw .excalidraw-container,
+.sm-canvas .excalidraw .layer-ui__wrapper {
+  background: transparent;
+}
+/* Only our two pens: hide Excalidraw's stroke colour picker (its top picks start with #1e1e1e). */
+.sm-canvas
+  .excalidraw
+  h3:has(+ div > .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
+.sm-canvas .excalidraw div:has(> .color-picker-container [data-testid='color-top-pick-#1e1e1e']) {
+  display: none;
+}

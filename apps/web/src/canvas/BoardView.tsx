@@ -1,0 +1,460 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CaptureUpdateAction,
+  Excalidraw,
+  Footer,
+  MainMenu,
+  getCommonBounds,
+  getSceneVersion,
+  newElementWith,
+  restoreElements,
+} from '@excalidraw/excalidraw';
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
+import type {
+  AppState,
+  BinaryFiles,
+  ExcalidrawInitialDataState,
+  NormalizedZoomValue,
+} from '@excalidraw/excalidraw/types';
+import type { AIAction, BoardGraph } from '@sketchmind/shared';
+import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
+import { useAI } from '../ai/useAI';
+import {
+  renameBoard,
+  saveBoardScene,
+  saveBoardView,
+  setBoardTheme,
+  type Board,
+} from '../boards/db';
+import { setPrefs, usePrefs } from '../prefs';
+import { SettingsDialog } from '../settings/SettingsDialog';
+import { snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
+import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
+import { EditableTitle } from './EditableTitle';
+import { PenPicker } from './PenPicker';
+import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
+import { TitleBlock } from './TitleBlock';
+
+interface Props {
+  board: Board;
+  onExit: () => void;
+}
+
+/** Selection rectangle in wrapper pixels, for placing the floating AI button. */
+interface FabPos {
+  x: number;
+  y: number;
+}
+
+const GRID = 20; // scene px per small square; every 5th line is stronger
+
+export function BoardView({ board, onExit }: Props) {
+  const prefs = usePrefs();
+  const [api, setApi] = useState<ExcalidrawAPI | null>(null);
+  const [theme, setTheme] = useState<BoardTheme>(board.theme);
+  const [name, setName] = useState(board.name);
+  const [pen, setPen] = useState<string>(THEMES[board.theme].defaultPen.hex);
+  const [selection, setSelection] = useState<SelectionInfo>({
+    count: 0,
+    boardHasContent: board.elements.some((e) => !e.isDeleted),
+  });
+  const [fab, setFab] = useState<FabPos | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const ai = useAI();
+
+  const spec = THEMES[theme];
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
+  const gridRef = useRef<HTMLDivElement>(null);
+  const rulersRef = useRef<RulersHandle>(null);
+  const viewRef = useRef<Viewport>({
+    scrollX: board.view?.scrollX ?? 0,
+    scrollY: board.view?.scrollY ?? 0,
+    zoom: board.view?.zoom ?? 1,
+  });
+
+  // ── Grid + rulers follow the canvas ──────────────────────────────────────
+  const paintViewport = useCallback((v: Viewport) => {
+    viewRef.current = v;
+    const g = gridRef.current;
+    if (g) {
+      const small = GRID * v.zoom;
+      g.style.setProperty('--grid-small', `${small}px`);
+      g.style.setProperty('--grid-big', `${small * 5}px`);
+      g.style.setProperty('--grid-x', `${v.scrollX * v.zoom}px`);
+      g.style.setProperty('--grid-y', `${v.scrollY * v.zoom}px`);
+      // Hide the fine grid when zoomed far out, so it doesn't turn into noise.
+      g.style.setProperty('--grid-small-alpha', small < 6 ? '0' : '0.09');
+    }
+    rulersRef.current?.draw(v);
+  }, []);
+
+  useEffect(() => {
+    paintViewport(viewRef.current);
+    const onResize = () => paintViewport(viewRef.current);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [paintViewport, theme, ai.run, prefs.panelOpen]);
+
+  // ── Autosave ─────────────────────────────────────────────────────────────
+  const sceneVersion = useRef(-1);
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const viewTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pending = useRef<{ elements: readonly ExcalidrawElement[]; files: BinaryFiles } | null>(
+    null,
+  );
+
+  const flush = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    if (pending.current) {
+      const { elements, files } = pending.current;
+      pending.current = null;
+      void saveBoardScene(board.id, elements, files);
+    }
+  }, [board.id]);
+
+  useEffect(() => {
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      flush();
+      clearTimeout(viewTimer.current);
+    };
+  }, [flush]);
+
+  // ── onChange: save, keep pens on-theme, track selection ─────────────────
+  const lastSelKey = useRef('');
+  const onChange = useCallback(
+    (elements: readonly ExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
+      const v = { scrollX: appState.scrollX, scrollY: appState.scrollY, zoom: appState.zoom.value };
+      const cur = viewRef.current;
+      if (v.scrollX !== cur.scrollX || v.scrollY !== cur.scrollY || v.zoom !== cur.zoom) {
+        paintViewport(v);
+        clearTimeout(viewTimer.current);
+        viewTimer.current = setTimeout(() => void saveBoardView(board.id, v), 800);
+      }
+
+      const version = getSceneVersion(elements);
+      if (version !== sceneVersion.current) {
+        const first = sceneVersion.current === -1;
+        sceneVersion.current = version;
+        if (!first) {
+          pending.current = { elements, files };
+          clearTimeout(saveTimer.current);
+          saveTimer.current = setTimeout(flush, 500);
+        }
+      }
+
+      if (appState.currentItemStrokeColor !== pen) setPen(appState.currentItemStrokeColor);
+
+      // Selection info (count excludes labels inside shapes).
+      const selectedIds = Object.keys(appState.selectedElementIds).filter(
+        (id) => appState.selectedElementIds[id],
+      );
+      const live = elements.filter((e) => !e.isDeleted);
+      const selected = live.filter(
+        (e) => selectedIds.includes(e.id) && !('containerId' in e && e.containerId),
+      );
+      const busy =
+        appState.selectedElementsAreBeingDragged ||
+        appState.isResizing ||
+        appState.isRotating ||
+        !!appState.editingTextElement ||
+        !!appState.newElement ||
+        appState.activeTool.type !== 'selection';
+      let fabPos: FabPos | null = null;
+      if (selected.length && !busy) {
+        const [, minY, maxX] = getCommonBounds(selected);
+        fabPos = {
+          x: (maxX + appState.scrollX) * appState.zoom.value,
+          y: (minY + appState.scrollY) * appState.zoom.value,
+        };
+      }
+      const key = `${selected.length}|${live.length > 0}|${fabPos ? `${Math.round(fabPos.x)},${Math.round(fabPos.y)}` : '-'}`;
+      if (key !== lastSelKey.current) {
+        lastSelKey.current = key;
+        setSelection({ count: selected.length, boardHasContent: live.length > 0 });
+        setFab(fabPos);
+      }
+    },
+    [board.id, flush, paintViewport, pen],
+  );
+
+  // A board opened for the first time (e.g. a sample) is zoomed to fit.
+  useEffect(() => {
+    if (!api || board.view || !board.elements.length) return;
+    const t = setTimeout(
+      () =>
+        api.scrollToContent(undefined, {
+          fitToViewport: true,
+          viewportZoomFactor: 0.8,
+          maxZoom: 1,
+        }),
+      50,
+    );
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
+  // Text sizes are measured with whatever font was loaded at the time; once
+  // Excalidraw's hand-drawn font is ready, re-measure so labels aren't clipped.
+  useEffect(() => {
+    if (!api) return;
+    let cancelled = false;
+    // Ask for the font explicitly: fonts load lazily, so `document.fonts.ready`
+    // alone can resolve before Excalifont has even been requested.
+    void Promise.all([document.fonts.load('20px Excalifont'), document.fonts.ready]).then(() => {
+      if (cancelled) return;
+      api.updateScene({
+        elements: restoreElements(api.getSceneElementsIncludingDeleted(), null, {
+          refreshDimensions: true,
+          repairBindings: true,
+        }),
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  // Keep every stroke on one of the theme's two pens (also catches pasted content).
+  useEffect(() => {
+    if (!api) return;
+    const enforce = () => {
+      const t = themeRef.current;
+      const els = api.getSceneElementsIncludingDeleted();
+      let changed = false;
+      const next = els.map((el) => {
+        if (el.isDeleted || el.type === 'image' || el.type === 'frame' || el.type === 'magicframe')
+          return el;
+        const snapped = snapToPen(el.strokeColor, t);
+        if (snapped === el.strokeColor) return el;
+        changed = true;
+        return newElementWith(el, { strokeColor: snapped });
+      });
+      const curPen = api.getAppState().currentItemStrokeColor;
+      const snappedPen = snapToPen(curPen, t);
+      if (changed || snappedPen !== curPen) {
+        api.updateScene({
+          ...(changed ? { elements: next } : {}),
+          ...(snappedPen !== curPen ? { appState: { currentItemStrokeColor: snappedPen } } : {}),
+          captureUpdate: CaptureUpdateAction.EVENTUALLY,
+        });
+      }
+    };
+    enforce();
+    let lastVersion = -1;
+    return api.onChange((elements) => {
+      const v = getSceneVersion(elements);
+      if (v !== lastVersion) {
+        lastVersion = v;
+        enforce();
+      }
+    });
+  }, [api, theme]);
+
+  // ── Actions ──────────────────────────────────────────────────────────────
+  const pickPen = useCallback(
+    (p: PenColor) => {
+      if (!api) return;
+      const sel = new Set(Object.keys(api.getAppState().selectedElementIds));
+      const els = api.getSceneElementsIncludingDeleted();
+      // Recolour selected shapes and the labels inside them.
+      const touched = new Set(
+        els
+          .filter(
+            (e) => sel.has(e.id) || ('containerId' in e && e.containerId && sel.has(e.containerId)),
+          )
+          .map((e) => e.id),
+      );
+      api.updateScene({
+        elements: touched.size
+          ? els.map((e) => (touched.has(e.id) ? newElementWith(e, { strokeColor: p.hex }) : e))
+          : els,
+        appState: { currentItemStrokeColor: p.hex },
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      setPen(p.hex);
+    },
+    [api],
+  );
+
+  const changeTheme = (t: BoardTheme) => {
+    setTheme(t);
+    void setBoardTheme(board.id, t);
+  };
+
+  const runAction = useCallback(
+    (action: AIAction) => {
+      if (!api) return;
+      setPrefs({ panelOpen: true });
+      const graph = captureGraph(api);
+      void ai.start(action, graph, prefs.mode);
+    },
+    [api, ai, prefs.mode],
+  );
+
+  const focus = useCallback(
+    (graph: BoardGraph, ids: string[]) => api && focusShortIds(api, graph, ids),
+    [api],
+  );
+  const insert = useCallback(
+    (text: string) => api && insertNote(api, text, themeRef.current),
+    [api],
+  );
+
+  const initialData = useMemo(
+    (): ExcalidrawInitialDataState => ({
+      elements: board.elements,
+      files: board.files,
+      appState: {
+        viewBackgroundColor: 'transparent',
+        currentItemStrokeColor: THEMES[board.theme].defaultPen.hex,
+        currentItemRoughness: 1,
+        ...(board.view
+          ? {
+              scrollX: board.view.scrollX,
+              scrollY: board.view.scrollY,
+              zoom: { value: board.view.zoom as NormalizedZoomValue },
+            }
+          : {}),
+      },
+    }),
+    // Only on mount: Excalidraw owns the scene afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [board.id],
+  );
+
+  return (
+    <div className="sm-app" data-theme={spec.excalidrawTheme} data-board={theme}>
+      <header className="sm-header">
+        <div className="flex min-w-0 items-center gap-2">
+          <button type="button" className="sm-btn-ghost" onClick={onExit} title="All boards">
+            ← Boards
+          </button>
+          <EditableTitle
+            value={name}
+            onSave={(n) => {
+              setName(n.trim() || 'Untitled board');
+              void renameBoard(board.id, n);
+            }}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="sm-segment" role="radiogroup" aria-label="Board colour">
+            {(Object.keys(THEMES) as BoardTheme[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={theme === t}
+                data-active={theme === t}
+                onClick={() => changeTheme(t)}
+                title={THEMES[t].name}
+              >
+                <span className="sm-seg-swatch" style={{ background: THEMES[t].background }} />
+                <span className="hidden sm:inline">{t === 'blue' ? 'Blue' : 'Black'}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="sm-btn-ghost"
+            data-active={prefs.panelOpen}
+            onClick={() => setPrefs({ panelOpen: !prefs.panelOpen })}
+            title="Toggle AI panel"
+          >
+            ✨ AI
+          </button>
+          <button
+            type="button"
+            className="sm-icon-btn"
+            onClick={() => setSettingsOpen(true)}
+            title="Settings"
+            aria-label="Settings"
+          >
+            ⚙
+          </button>
+        </div>
+      </header>
+
+      <div className="sm-body">
+        <div className="sm-board" style={{ background: spec.background }}>
+          <Rulers ref={rulersRef} ink={spec.ink} background={spec.background} />
+          <div className="sm-canvas" style={{ inset: RULER }}>
+            <div ref={gridRef} className="sm-grid" style={{ ['--grid-ink' as string]: spec.ink }} />
+            <Excalidraw
+              excalidrawAPI={setApi}
+              initialData={initialData}
+              onChange={onChange}
+              theme={spec.excalidrawTheme}
+              name={name}
+              UIOptions={{
+                canvasActions: {
+                  changeViewBackgroundColor: false,
+                  toggleTheme: false,
+                  loadScene: false,
+                },
+              }}
+              renderTopRightUI={(isMobile) =>
+                isMobile ? null : (
+                  <TitleBlock
+                    title={name}
+                    userName={prefs.userName}
+                    createdAt={board.createdAt}
+                    ink={spec.ink}
+                    background={spec.background}
+                    onEditName={() => setSettingsOpen(true)}
+                  />
+                )
+              }
+            >
+              <MainMenu>
+                <MainMenu.Item onSelect={onExit}>All boards</MainMenu.Item>
+                <MainMenu.Item onSelect={() => setSettingsOpen(true)}>Settings</MainMenu.Item>
+                <MainMenu.Separator />
+                <MainMenu.DefaultItems.SaveToActiveFile />
+                <MainMenu.DefaultItems.Export />
+                <MainMenu.DefaultItems.SaveAsImage />
+                <MainMenu.DefaultItems.ClearCanvas />
+                <MainMenu.Separator />
+                <MainMenu.DefaultItems.Help />
+              </MainMenu>
+              <Footer>
+                <PenPicker pens={spec.pens} active={pen} onPick={pickPen} />
+              </Footer>
+            </Excalidraw>
+            {fab && !prefs.panelOpen && (
+              <button
+                type="button"
+                className="sm-fab"
+                style={{ left: fab.x + 10, top: Math.max(8, fab.y - 40) }}
+                onClick={() => setPrefs({ panelOpen: true })}
+              >
+                ✨ AI
+              </button>
+            )}
+          </div>
+        </div>
+
+        <AIPanel
+          open={prefs.panelOpen}
+          onClose={() => setPrefs({ panelOpen: false })}
+          selection={selection}
+          run={ai.run}
+          mode={prefs.mode}
+          showProvider={prefs.showProvider}
+          onAction={runAction}
+          onCancel={ai.cancel}
+          onFocus={focus}
+          onInsert={insert}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      </div>
+
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+    </div>
+  );
+}
