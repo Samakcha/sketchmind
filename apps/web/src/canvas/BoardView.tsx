@@ -34,7 +34,7 @@ import { snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blue
 import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
 import { EditableTitle } from './EditableTitle';
 import { PenPicker } from './PenPicker';
-import { RecenterButton } from './RecenterButton';
+import { LibraryIcon, RecenterButton } from './RecenterButton';
 import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
 import { TitleBlock } from './TitleBlock';
 
@@ -432,6 +432,15 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="sm-btn-ghost"
+            onClick={() => api?.toggleSidebar({ name: 'default', tab: 'library' })}
+            title="Shape library"
+          >
+            <LibraryIcon />
+            <span className="hidden sm:inline">Library</span>
+          </button>
           <button
             type="button"
             className="sm-btn-ghost"

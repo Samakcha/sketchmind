@@ -692,13 +692,41 @@
   align-self: flex-start;
 }
 .sm-canvas .excalidraw--mobile .sm-recenter {
-  /* Phone layout: docked under the Library / lock / hand buttons on the right. */
+  /* Phone layout: docked under the lock / hand buttons on the right. */
   position: absolute;
-  top: calc(64px + 102px + 0.5rem);
+  top: calc(64px + 68px + 0.5rem);
   right: -16px;
   border-radius: 8px 0 0 8px;
   box-shadow: none;
 }
 .sm-canvas .excalidraw .sm-recenter:hover {
   background: var(--button-hover-bg, var(--island-bg-color));
+}
+
+/* ── Bottom bar, centred ─────────────────────────────────
+ * Zoom, undo/redo and the pen picker sit together in the middle of the
+ * bottom edge with a little space between each group. Help stays right. */
+.sm-canvas .excalidraw .layer-ui__wrapper__footer {
+  justify-content: center;
+  gap: 0.75rem;
+}
+.sm-canvas .excalidraw .layer-ui__wrapper__footer-left section {
+  gap: 0.75rem;
+}
+.sm-canvas .excalidraw .layer-ui__wrapper__footer-left .undo-redo-buttons {
+  margin: 0;
+}
+.sm-canvas .excalidraw .footer-center {
+  flex: 0 0 auto;
+  width: auto;
+  margin-inline-end: 0;
+}
+.sm-canvas .excalidraw .layer-ui__wrapper__footer-right {
+  position: absolute;
+  right: var(--editor-container-padding, 1rem);
+  bottom: 0;
+}
+/* Library opens from the header now. */
+.sm-canvas .excalidraw .default-sidebar-trigger {
+  display: none;
 }
