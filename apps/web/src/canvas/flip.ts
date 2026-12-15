@@ -6,33 +6,50 @@
  * copy is peeled away starting at the bottom-left corner: the fold sweeps
  * diagonally to the top-right, and the lifted part folds back over the copy
  * showing the other colour, like turning a page.
+ *
+ * Progress is the fold's distance `s` from the bottom-left corner, measured
+ * along the diagonal. It can be animated, or driven by a pointer when the
+ * user pulls the page corner.
  */
 
 type Pt = [number, number];
 
-const DURATION = 1000;
 const SQRT2 = Math.SQRT2;
+/** How far the lifted flap lies back (1 = flat mirror image, smaller = lifted at an angle). */
 const LIFT = 0.3;
 
-let running = false;
+let active: Flip | null = null;
 
 export function isFlipping() {
-  return running;
+  return active !== null;
+}
+
+export interface Flip {
+  /** Fold distance at which the old side is completely gone. */
+  readonly end: number;
+  /** Current fold distance. */
+  readonly progress: number;
+  /** Jump to a fold distance. */
+  set(s: number): void;
+  /** Fold distance that puts the page's corner under a screen point. */
+  fromPoint(clientX: number, clientY: number): number;
+  /** Animate to a fold distance. */
+  animate(to: number, ms: number): Promise<void>;
+  /** Fade the old side out instead of peeling it (reduced motion). */
+  fade(ms?: number): Promise<void>;
+  /** Remove the overlay. */
+  dispose(): void;
 }
 
 /**
  * Snapshot `board` and lay the copy over it. Call before changing the theme;
- * the returned function starts the animation once the new colour is rendered.
+ * then move the returned flip once the new colour is rendered underneath.
  */
-export function prepareFlip(
-  board: HTMLElement,
-  opts: { toBackground: string; reduceMotion: boolean },
-): (() => void) | null {
-  if (running) return null;
+export function prepareFlip(board: HTMLElement, toBackground: string): Flip | null {
+  if (active) return null;
   const W = board.clientWidth;
   const H = board.clientHeight;
   if (!W || !H) return null;
-  running = true;
 
   const overlay = document.createElement('div');
   overlay.className = 'sm-flip';
@@ -42,7 +59,6 @@ export function prepareFlip(
   // ── The old side: a frozen copy of the board as it is now.
   const page = board.cloneNode(true) as HTMLElement;
   page.classList.add('sm-flip-page');
-  page.removeAttribute('id');
   const from = board.querySelectorAll('canvas');
   const to = page.querySelectorAll('canvas');
   from.forEach((src, i) => {
@@ -69,7 +85,7 @@ export function prepareFlip(
   flapWrap.className = 'sm-flip-flapwrap';
   const flap = document.createElement('div');
   flap.className = 'sm-flip-flap';
-  flap.style.background = opts.toBackground;
+  flap.style.background = toBackground;
   const grid = board.querySelector('.sm-grid')?.cloneNode(true) as HTMLElement | undefined;
   if (grid) {
     grid.style.inset = '0';
@@ -83,67 +99,104 @@ export function prepareFlip(
   overlay.append(under, page, flapWrap);
   board.appendChild(overlay);
 
-  const finish = () => {
-    overlay.remove();
-    running = false;
-  };
+  // Distance from the bottom-left corner along the diagonal (towards top-right).
+  const f = ([x, y]: Pt) => (x + H - y) / SQRT2;
+  const rect: Pt[] = [
+    [0, 0],
+    [W, 0],
+    [W, H],
+    [0, H],
+  ];
+  // Done once the fold has passed the top-right corner.
+  const end = (W + H) / SQRT2 + 40;
+  const css = (poly: Pt[]) =>
+    poly.length < 3
+      ? 'polygon(0 0, 0 0, 0 0)'
+      : `polygon(${poly.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')})`;
 
-  return () => {
-    if (opts.reduceMotion) {
+  let progress = 0;
+  let raf = 0;
+
+  const set = (sRaw: number) => {
+    const s = Math.max(0, Math.min(end, sRaw));
+    progress = s;
+    const kept = clip(rect, (p) => f(p) - s); // still the old side
+    const lifted = clip(rect, (p) => s - f(p)); // peeled off
+    // Fold the peeled part back over the page, squashed so it looks lifted.
+    const reflect = ([x, y]: Pt): Pt => {
+      const k = (1 + LIFT) * (s - f([x, y]));
+      return [x + k / SQRT2, y - k / SQRT2];
+    };
+    page.style.clipPath = css(kept);
+    flap.style.clipPath = css(lifted.map(reflect));
+
+    // Shading: darker right at the fold, fading out away from it. With a 45°
+    // gradient the line starts at the bottom-left corner, so gradient
+    // positions equal distances f().
+    const lift = Math.min(1, s / 120);
+    flapShade.style.background = `linear-gradient(45deg, transparent ${s}px, rgb(0 0 0 / ${0.28 * lift}) ${s}px, rgb(255 255 255 / ${0.12 * lift}) ${s + s * LIFT * 0.6}px, rgb(0 0 0 / ${0.1 * lift}) ${s + s * LIFT}px)`;
+    shade.style.background = `linear-gradient(45deg, rgb(0 0 0 / ${0.3 * lift}) ${s}px, transparent ${s + 60}px)`;
+    under.style.background = `linear-gradient(45deg, transparent ${s - 80}px, rgb(0 0 0 / ${0.35 * lift}) ${s}px, transparent ${s}px)`;
+  };
+  set(0);
+
+  const flip: Flip = {
+    end,
+    get progress() {
+      return progress;
+    },
+    set,
+    fromPoint(clientX, clientY) {
+      const r = board.getBoundingClientRect();
+      // The corner lands at f = s * (1 + LIFT).
+      return f([clientX - r.left, clientY - r.top]) / (1 + LIFT);
+    },
+    animate(target, ms) {
+      cancelAnimationFrame(raf);
+      const start = progress;
+      const t0 = performance.now();
+      return new Promise((resolve) => {
+        const step = (now: number) => {
+          const t = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
+          set(start + (target - start) * easeInOutSine(t));
+          if (t < 1) raf = requestAnimationFrame(step);
+          else resolve();
+        };
+        raf = requestAnimationFrame(step);
+      });
+    },
+    fade(ms = 350) {
       flapWrap.remove();
       under.remove();
-      page
-        .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-out' })
-        .finished.then(finish, finish);
-      return;
-    }
-
-    // Distance from the bottom-left corner along the diagonal (towards top-right).
-    const f = ([x, y]: Pt) => (x + H - y) / SQRT2;
-    const rect: Pt[] = [
-      [0, 0],
-      [W, 0],
-      [W, H],
-      [0, H],
-    ];
-    // Run until the fold has passed the top-right corner.
-    const end = (W + H) / SQRT2 + 40;
-    const start = performance.now();
-    const css = (poly: Pt[]) =>
-      poly.length < 3
-        ? 'polygon(0 0, 0 0, 0 0)'
-        : `polygon(${poly.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')})`;
-
-    const frame = (now: number) => {
-      const t = Math.min(1, (now - start) / DURATION);
-      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; // easeInOutCubic
-      const s = e * end;
-
-      const kept = clip(rect, (p) => f(p) - s); // still the old side
-      const lifted = clip(rect, (p) => s - f(p)); // peeled off
-      // Fold the peeled part back over the page. A flat page would be a
-      // mirror image across the fold; squashing it (LIFT < 1) makes it look
-      // lifted off the board at an angle, so the old side stays visible.
-      const reflect = ([x, y]: Pt): Pt => {
-        const k = (1 + LIFT) * (s - f([x, y]));
-        return [x + k / SQRT2, y - k / SQRT2];
-      };
-      page.style.clipPath = css(kept);
-      flap.style.clipPath = css(lifted.map(reflect));
-
-      // Shading: darker right at the fold, fading out away from it. With a
-      // 45° gradient the line starts at the bottom-left corner, so gradient
-      // positions equal distances f().
-      const lift = Math.min(1, s / 120);
-      flapShade.style.background = `linear-gradient(45deg, transparent ${s}px, rgb(0 0 0 / ${0.28 * lift}) ${s}px, rgb(255 255 255 / ${0.12 * lift}) ${s + s * LIFT * 0.6}px, rgb(0 0 0 / ${0.1 * lift}) ${s + s * LIFT}px)`;
-      shade.style.background = `linear-gradient(45deg, rgb(0 0 0 / ${0.3 * lift}) ${s}px, transparent ${s + 50}px)`;
-      under.style.background = `linear-gradient(45deg, transparent ${s - 60}px, rgb(0 0 0 / ${0.35 * lift}) ${s}px, transparent ${s}px)`;
-
-      if (t < 1) requestAnimationFrame(frame);
-      else finish();
-    };
-    requestAnimationFrame(frame);
+      page.style.clipPath = '';
+      return page
+        .animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: ms,
+          easing: 'ease-out',
+          fill: 'forwards',
+        })
+        .finished.then(
+          () => undefined,
+          () => undefined,
+        );
+    },
+    dispose() {
+      cancelAnimationFrame(raf);
+      overlay.remove();
+      if (active === flip) active = null;
+    },
   };
+  active = flip;
+  return flip;
+}
+
+/** Wait until what React just rendered has been painted. */
+export function afterPaint(fn: () => void) {
+  requestAnimationFrame(() => requestAnimationFrame(fn));
+}
+
+function easeInOutSine(t: number) {
+  return -(Math.cos(Math.PI * t) - 1) / 2;
 }
 
 /** Keep the part of a convex polygon where `side(p) >= 0` (one Sutherland–Hodgman pass). */

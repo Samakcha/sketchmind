@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   CaptureUpdateAction,
   Excalidraw,
@@ -34,7 +41,7 @@ import { SettingsDialog } from '../settings/SettingsDialog';
 import { snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
 import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
 import { EditableTitle } from './EditableTitle';
-import { isFlipping, prepareFlip } from './flip';
+import { afterPaint, isFlipping, prepareFlip, type Flip } from './flip';
 import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
 import { PenPicker } from './PenPicker';
 import { LibraryIcon, RecenterButton } from './RecenterButton';
@@ -59,6 +66,8 @@ interface FabPos {
   y: number;
 }
 
+/** How long a full page turn takes, in ms. */
+const TURN_MS = 1800;
 const GRID = 20; // scene px per small square; every 5th line is stronger
 
 export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNewBoard }: Props) {
@@ -329,19 +338,74 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     [api],
   );
 
+  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const saveTheme = (t: BoardTheme) => {
+    if (persisted.current) void setBoardTheme(board.id, t);
+  };
+  // Snapshot the board and switch colour underneath it; the caller then turns
+  // the snapshot away like a page (see flip.ts).
+  const beginFlip = (t: BoardTheme) => {
+    const flip = boardRef.current && prepareFlip(boardRef.current, THEMES[t].background);
+    setTheme(t);
+    return flip || null;
+  };
+
+  /** Switch colour with a full page turn (header buttons, or a click on the corner). */
   const changeTheme = (t: BoardTheme) => {
     if (t === theme || isFlipping()) return;
-    // Turn the board over like a page, peeling from the bottom-left corner.
-    const play =
-      boardRef.current &&
-      prepareFlip(boardRef.current, {
-        toBackground: THEMES[t].background,
-        reduceMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    const flip = beginFlip(t);
+    saveTheme(t);
+    if (!flip) return;
+    afterPaint(() => {
+      const done = reduceMotion() ? flip.fade() : flip.animate(flip.end, TURN_MS);
+      void done.then(() => flip.dispose());
+    });
+  };
+
+  /** Pulling the bottom-left corner: the page follows the pointer. */
+  const otherTheme: BoardTheme = theme === 'blue' ? 'black' : 'blue';
+  const pull = useRef<{ flip: Flip | null; from: BoardTheme; x: number; y: number } | null>(null);
+  const onCornerDown = (e: ReactPointerEvent) => {
+    if (isFlipping()) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pull.current = { flip: null, from: theme, x: e.clientX, y: e.clientY };
+  };
+  const onCornerMove = (e: ReactPointerEvent) => {
+    const p = pull.current;
+    if (!p) return;
+    if (!p.flip) {
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) return;
+      p.flip = beginFlip(p.from === 'blue' ? 'black' : 'blue');
+      if (!p.flip) {
+        pull.current = null;
+        return;
+      }
+    }
+    p.flip.set(p.flip.fromPoint(e.clientX, e.clientY));
+  };
+  const onCornerUp = () => {
+    const p = pull.current;
+    pull.current = null;
+    if (!p) return;
+    if (!p.flip) {
+      // A click rather than a drag: turn the page by itself.
+      changeTheme(p.from === 'blue' ? 'black' : 'blue');
+      return;
+    }
+    const flip = p.flip;
+    const ratio = flip.progress / flip.end;
+    if (ratio > 0.2) {
+      // Far enough: let go and the page finishes turning.
+      saveTheme(p.from === 'blue' ? 'black' : 'blue');
+      void flip.animate(flip.end, TURN_MS * (1 - ratio) + 300).then(() => flip.dispose());
+    } else {
+      // Not far enough: the page falls back and the colour stays.
+      void flip.animate(0, 450).then(() => {
+        setTheme(p.from);
+        afterPaint(() => flip.dispose());
       });
-    // Start once the new colour has painted underneath the snapshot.
-    if (play) requestAnimationFrame(() => requestAnimationFrame(play));
-    setTheme(t);
-    if (persisted.current) void setBoardTheme(board.id, t);
+    }
   };
 
   const runAction = useCallback(
@@ -508,6 +572,23 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       <div className="sm-body">
         <div ref={boardRef} className="sm-board" style={{ background: spec.background }}>
           <Rulers ref={rulersRef} ink={spec.ink} background={spec.background} />
+          <button
+            type="button"
+            className="sm-corner"
+            style={{ ['--corner-back' as string]: THEMES[otherTheme].background }}
+            onPointerDown={onCornerDown}
+            onPointerMove={onCornerMove}
+            onPointerUp={onCornerUp}
+            onPointerCancel={onCornerUp}
+            title={`Pull the corner to flip to ${THEMES[otherTheme].name}`}
+            aria-label={`Flip the board to ${THEMES[otherTheme].name}`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                changeTheme(otherTheme);
+              }
+            }}
+          />
           <div className="sm-canvas" style={{ inset: RULER }}>
             <div ref={gridRef} className="sm-grid" style={{ ['--grid-ink' as string]: spec.ink }} />
             <Excalidraw
