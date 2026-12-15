@@ -822,7 +822,15 @@
   touch-action: none;
   background: transparent;
   transform-origin: 0 100%;
-  transition: transform 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    opacity 0.35s ease 0.1s;
+}
+/* Hidden while a page is turning; the new side's corner only appears once
+ * the old side is completely gone. */
+.sm-board:has(> .sm-flip) > .sm-corner {
+  opacity: 0;
+  transition: none;
 }
 .sm-corner::before,
 .sm-corner::after {
