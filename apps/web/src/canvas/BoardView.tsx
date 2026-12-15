@@ -34,6 +34,7 @@ import { snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blue
 import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
 import { EditableTitle } from './EditableTitle';
 import { PenPicker } from './PenPicker';
+import { RecenterButton } from './RecenterButton';
 import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
 import { TitleBlock } from './TitleBlock';
 
@@ -348,6 +349,30 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     [api],
   );
 
+  // Bring the drawing back into the middle of the screen: fit everything on
+  // the board, or on an empty board put the page origin in the centre.
+  const recenter = useCallback(() => {
+    if (!api) return;
+    if (api.getSceneElements().length) {
+      api.scrollToContent(undefined, {
+        fitToViewport: true,
+        viewportZoomFactor: 0.8,
+        maxZoom: 1,
+        animate: true,
+      });
+      return;
+    }
+    const { width, height } = api.getAppState();
+    api.updateScene({
+      appState: {
+        scrollX: width / 2,
+        scrollY: height / 2,
+        zoom: { value: 1 as NormalizedZoomValue },
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  }, [api]);
+
   const initialData = useMemo(
     (): ExcalidrawInitialDataState => ({
       elements: board.elements,
@@ -446,18 +471,21 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
                   loadScene: false,
                 },
               }}
-              renderTopRightUI={(isMobile) =>
-                isMobile ? null : (
-                  <TitleBlock
-                    title={name}
-                    userName={prefs.userName}
-                    createdAt={board.createdAt}
-                    ink={spec.ink}
-                    background={spec.background}
-                    onEditName={() => setSettingsOpen(true)}
-                  />
-                )
-              }
+              renderTopRightUI={(isMobile) => (
+                <>
+                  {!isMobile && (
+                    <TitleBlock
+                      title={name}
+                      userName={prefs.userName}
+                      createdAt={board.createdAt}
+                      ink={spec.ink}
+                      background={spec.background}
+                      onEditName={() => setSettingsOpen(true)}
+                    />
+                  )}
+                  <RecenterButton onClick={recenter} />
+                </>
+              )}
             >
               <MainMenu>
                 <MainMenu.Item onSelect={() => setBoardsOpen(true)}>All boards</MainMenu.Item>

@@ -109,6 +109,8 @@
   .sm-canvas {
     position: absolute;
     overflow: hidden;
+    /* Lets the toolbar centre itself on the canvas height (cqh units). */
+    container-type: size;
   }
   .sm-grid {
     position: absolute;
@@ -594,7 +596,10 @@
 .sm-canvas .excalidraw .App-menu_top .shapes-section {
   position: absolute;
   left: 0;
-  top: calc(var(--sm-tool-top, 0.75rem) + 3rem);
+  /* Vertically centred on the canvas. The positioning box starts just under
+   * the canvas top, so subtract that offset. */
+  top: calc(50cqh - var(--sm-side-top, 1rem));
+  transform: translateY(-50%);
   z-index: 3;
 }
 .sm-canvas .excalidraw .shapes-section .App-toolbar-container {
@@ -634,6 +639,15 @@
   grid-auto-flow: row;
   justify-content: start;
   justify-items: start;
+  /* Full canvas height with the bar centred in it. The box itself lets
+   * clicks through to the canvas; only the bar and buttons catch them. */
+  height: calc(100cqh - 2rem);
+  align-content: center;
+  pointer-events: none;
+}
+.sm-canvas .excalidraw .App-top-bar .App-toolbar--mobile,
+.sm-canvas .excalidraw .App-top-bar .mobile-misc-tools-container {
+  pointer-events: auto;
 }
 .sm-canvas .excalidraw .App-top-bar {
   align-items: flex-start;
@@ -659,4 +673,32 @@
   .sm-titleblock {
     width: 210px;
   }
+}
+/* Recenter button, styled like Excalidraw's own island buttons (Library). */
+.sm-canvas .excalidraw .sm-recenter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lg-button-size, 2.25rem);
+  height: var(--lg-button-size, 2.25rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-lg, 0.5rem);
+  background: var(--island-bg-color);
+  box-shadow: var(--shadow-island);
+  color: var(--icon-fill-color, currentColor);
+  cursor: pointer;
+  pointer-events: auto;
+  align-self: flex-start;
+}
+.sm-canvas .excalidraw--mobile .sm-recenter {
+  /* Phone layout: docked under the Library / lock / hand buttons on the right. */
+  position: absolute;
+  top: calc(64px + 102px + 0.5rem);
+  right: -16px;
+  border-radius: 8px 0 0 8px;
+  box-shadow: none;
+}
+.sm-canvas .excalidraw .sm-recenter:hover {
+  background: var(--button-hover-bg, var(--island-bg-color));
 }
