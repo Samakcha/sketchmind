@@ -66,6 +66,7 @@
     --sm-line: rgb(0 0 0 / 0.1);
     --sm-hover: rgb(0 0 0 / 0.05);
     --sm-accent: #1e5fd8;
+    --sm-card: #ffffff;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -79,6 +80,7 @@
     --sm-line: rgb(255 255 255 / 0.1);
     --sm-hover: rgb(255 255 255 / 0.07);
     --sm-accent: #4c9aff;
+    --sm-card: #26262b;
   }
   .sm-header {
     display: flex;
@@ -470,8 +472,9 @@
     display: block;
     overflow: hidden;
     border-radius: 14px;
-    background: #fff;
-    border: 1px solid rgb(0 0 0 / 0.08) !important;
+    background: var(--sm-card, #fff);
+    color: inherit;
+    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.08)) !important;
     transition: box-shadow 0.15s;
   }
   .sm-card:hover {
@@ -485,6 +488,21 @@
       linear-gradient(to right, rgb(255 255 255 / 0.15) 1px, transparent 1px),
       linear-gradient(to bottom, rgb(255 255 255 / 0.15) 1px, transparent 1px) !important;
     background-size: 14px 14px !important;
+  }
+  .sm-card[data-current='true'] {
+    outline: 2px solid var(--sm-accent, #1e5fd8);
+    outline-offset: 1px;
+  }
+  .sm-card-current {
+    position: absolute;
+    left: 10px;
+    top: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    color: #1e5fd8;
+    background: #fff;
   }
   .sm-card-count {
     position: absolute;
@@ -514,6 +532,11 @@
     background: var(--sm-bg, #fff);
     color: var(--sm-fg, #0f172a);
     box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+  }
+  .sm-modal-wide {
+    width: min(980px, 100%);
+    max-height: 85vh;
+    padding: 24px;
   }
   .sm-field-label {
     display: block;

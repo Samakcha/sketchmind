@@ -19,6 +19,7 @@ import type {
 import type { AIAction, BoardGraph } from '@sketchmind/shared';
 import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
 import { useAI } from '../ai/useAI';
+import { BoardsModal } from '../boards/BoardList';
 import {
   createBoard,
   renameBoard,
@@ -42,7 +43,10 @@ interface Props {
   isDraft?: boolean;
   /** Called once a draft has been saved for the first time. */
   onCreated?: (id: string) => void;
-  onExit: () => void;
+  /** Switch to another saved board. */
+  onOpenBoard: (id: string) => void;
+  /** Start a fresh, empty board. */
+  onNewBoard: () => void;
 }
 
 /** Selection rectangle in wrapper pixels, for placing the floating AI button. */
@@ -53,7 +57,7 @@ interface FabPos {
 
 const GRID = 20; // scene px per small square; every 5th line is stronger
 
-export function BoardView({ board, isDraft = false, onCreated, onExit }: Props) {
+export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNewBoard }: Props) {
   const prefs = usePrefs();
   const [api, setApi] = useState<ExcalidrawAPI | null>(null);
   const [theme, setTheme] = useState<BoardTheme>(board.theme);
@@ -65,6 +69,7 @@ export function BoardView({ board, isDraft = false, onCreated, onExit }: Props) 
   });
   const [fab, setFab] = useState<FabPos | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [boardsOpen, setBoardsOpen] = useState(false);
   const ai = useAI();
 
   const spec = THEMES[theme];
@@ -369,8 +374,13 @@ export function BoardView({ board, isDraft = false, onCreated, onExit }: Props) 
     <div className="sm-app" data-theme={spec.excalidrawTheme} data-board={theme}>
       <header className="sm-header">
         <div className="flex min-w-0 items-center gap-2">
-          <button type="button" className="sm-btn-ghost" onClick={onExit} title="All boards">
-            ← Boards
+          <button
+            type="button"
+            className="sm-btn-ghost"
+            onClick={() => setBoardsOpen(true)}
+            title="All boards"
+          >
+            <span aria-hidden>▦</span> Boards
           </button>
           <EditableTitle
             value={name}
@@ -450,7 +460,7 @@ export function BoardView({ board, isDraft = false, onCreated, onExit }: Props) 
               }
             >
               <MainMenu>
-                <MainMenu.Item onSelect={onExit}>All boards</MainMenu.Item>
+                <MainMenu.Item onSelect={() => setBoardsOpen(true)}>All boards</MainMenu.Item>
                 <MainMenu.Item onSelect={() => setSettingsOpen(true)}>Settings</MainMenu.Item>
                 <MainMenu.Separator />
                 <MainMenu.DefaultItems.SaveToActiveFile />
@@ -493,6 +503,31 @@ export function BoardView({ board, isDraft = false, onCreated, onExit }: Props) 
       </div>
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {boardsOpen && (
+        <BoardsModal
+          currentId={board.id}
+          onClose={() => setBoardsOpen(false)}
+          onOpen={(id) => {
+            flush();
+            setBoardsOpen(false);
+            if (id !== board.id) onOpenBoard(id);
+          }}
+          onNew={() => {
+            flush();
+            setBoardsOpen(false);
+            onNewBoard();
+          }}
+          onRenamed={(id, n) => id === board.id && setName(n)}
+          onDeleted={(id) => {
+            if (id !== board.id) return;
+            // The open board is gone: drop unsaved edits and start fresh.
+            pending.current = null;
+            persisted.current = false;
+            setBoardsOpen(false);
+            onNewBoard();
+          }}
+        />
+      )}
     </div>
   );
 }

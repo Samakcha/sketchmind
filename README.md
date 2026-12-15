@@ -21,7 +21,8 @@ pen colours that contrast with it: white or black on blue, and blue or white on 
 - Full-screen Excalidraw canvas. The app opens on a fresh, empty Blueprint Blue board. It's saved to
   IndexedDB in your browser only once you draw something, and it autosaves after that. An untouched board
   is never saved.
-- A board list (**← Boards**) where you can create, rename, delete and open boards, plus three sample boards.
+- A **Boards** button that opens a modal over the current board, where you can create, rename, delete and
+  open boards, or start from one of three sample boards.
 - An AI side panel (a bottom sheet on phones) that shows what's in scope: "12 items selected" or "Whole board".
 - A floating **✨ AI** button next to the current selection.
 - **Summarize**: a one-line TL;DR plus 3 to 6 bullets.

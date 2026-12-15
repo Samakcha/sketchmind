@@ -81,7 +81,8 @@ export function App() {
       isDraft={isDraft}
       // Once a draft is saved, give it its real address without reloading the view.
       onCreated={(id) => window.history.replaceState(null, '', `#/b/${id}`)}
-      onExit={go.list}
+      onOpenBoard={go.board}
+      onNewBoard={go.draft}
     />
   );
 }
