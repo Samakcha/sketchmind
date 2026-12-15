@@ -801,7 +801,6 @@
 .sm-flip-flapwrap {
   position: absolute;
   inset: 0;
-  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.35));
 }
 .sm-flip-flap {
   position: absolute;
@@ -832,6 +831,9 @@
   opacity: 0;
   transition: none;
 }
+.sm-board.sm-corner-instant > .sm-corner {
+  transition: none;
+}
 .sm-corner::before,
 .sm-corner::after {
   content: '';
@@ -850,7 +852,7 @@
   background:
     linear-gradient(45deg, rgb(0 0 0 / 0.2) 50%, rgb(255 255 255 / 0.22) 62%, transparent 75%),
     var(--corner-back);
-  clip-path: polygon(0 0, 100% 100%, 68% 32%);
+  clip-path: polygon(0 0, 100% 100%, 65% 35%); /* same lift as the page turn (flip.ts) */
 }
 .sm-corner:hover,
 .sm-corner:focus-visible {

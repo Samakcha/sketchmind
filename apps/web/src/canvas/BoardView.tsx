@@ -41,7 +41,7 @@ import { SettingsDialog } from '../settings/SettingsDialog';
 import { snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
 import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
 import { EditableTitle } from './EditableTitle';
-import { afterPaint, isFlipping, prepareFlip, type Flip } from './flip';
+import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from './flip';
 import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
 import { PenPicker } from './PenPicker';
 import { LibraryIcon, RecenterButton } from './RecenterButton';
@@ -405,7 +405,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
         void f.animate(f.end, Math.max(500, TURN_MS * left)).then(() => f.dispose());
       } else {
         // Back to where it started: the page falls flat and the colour stays.
-        void f.animate(0, 500).then(() => {
+        void f.animate(REST, 500).then(() => {
           setTheme(from);
           afterPaint(() => f.dispose());
         });
@@ -422,7 +422,8 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           return;
         }
       }
-      flip.set(flip.fromPoint(ev.clientX, ev.clientY));
+      // Never smaller than the dog-ear (shown 1.25× while hovered), so it grows out of it.
+      flip.set(Math.max(REST * 1.25, flip.fromPoint(ev.clientX, ev.clientY)));
       if (flip.share(ev.clientX, ev.clientY) >= PULL_COMMIT) finish(true);
     };
     const release = () => finish(!flip);

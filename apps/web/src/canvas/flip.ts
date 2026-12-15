@@ -18,6 +18,14 @@ const SQRT2 = Math.SQRT2;
 /** How far the lifted flap lies back (1 = flat mirror image, smaller = lifted at an angle). */
 const LIFT = 0.3;
 
+/** Size of the dog-eared corner (.sm-corner in index.css), in px. */
+const CORNER = 46;
+/**
+ * Fold distance of the dog-ear at rest. A turn starts here and a page that
+ * falls back settles here, so the folded corner never disappears.
+ */
+export const REST = CORNER / SQRT2;
+
 let active: Flip | null = null;
 
 export function isFlipping() {
@@ -61,6 +69,8 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
   // ── The old side: a frozen copy of the board as it is now.
   const page = board.cloneNode(true) as HTMLElement;
   page.classList.add('sm-flip-page');
+  // The flap below takes over from the dog-ear, so the copy doesn't need its own.
+  page.querySelector('.sm-corner')?.remove();
   const from = board.querySelectorAll('canvas');
   const to = page.querySelectorAll('canvas');
   from.forEach((src, i) => {
@@ -135,12 +145,15 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
     // Shading: darker right at the fold, fading out away from it. With a 45°
     // gradient the line starts at the bottom-left corner, so gradient
     // positions equal distances f().
-    const lift = Math.min(1, s / 120);
+    // Shadows grow in as the page lifts past the dog-ear, so the hand-over
+    // from the resting corner (and back) is seamless.
+    const lift = Math.max(0, Math.min(1, (s - REST * 1.3) / 120));
+    flapWrap.style.filter = `drop-shadow(0 6px 14px rgb(0 0 0 / ${0.35 * lift}))`;
     flapShade.style.background = `linear-gradient(45deg, transparent ${s}px, rgb(0 0 0 / ${0.28 * lift}) ${s}px, rgb(255 255 255 / ${0.12 * lift}) ${s + s * LIFT * 0.6}px, rgb(0 0 0 / ${0.1 * lift}) ${s + s * LIFT}px)`;
     shade.style.background = `linear-gradient(45deg, rgb(0 0 0 / ${0.3 * lift}) ${s}px, transparent ${s + 60}px)`;
     under.style.background = `linear-gradient(45deg, transparent ${s - 80}px, rgb(0 0 0 / ${0.35 * lift}) ${s}px, transparent ${s}px)`;
   };
-  set(0);
+  set(REST);
 
   const flip: Flip = {
     end,
@@ -189,6 +202,11 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
     dispose() {
       cancelAnimationFrame(raf);
       overlay.remove();
+      // A page that fell back hands over to the dog-ear in place: no fade-in.
+      if (progress <= REST + 0.5) {
+        board.classList.add('sm-corner-instant');
+        afterPaint(() => board.classList.remove('sm-corner-instant'));
+      }
       if (active === flip) active = null;
     },
   };
