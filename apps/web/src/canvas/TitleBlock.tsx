@@ -25,7 +25,7 @@ export function TitleBlock({ title, userName, createdAt, ink, background, onEdit
             <span style={{ color: background }}>AI whiteboard</span>
           </div>
         </div>
-        <Logo />
+        <img src="/favicon.svg" alt="" className="h-8 w-8 shrink-0" draggable={false} />
       </div>
       <div className="sm-tb-row">
         <span className="sm-tb-label">Title</span>
@@ -49,22 +49,5 @@ export function TitleBlock({ title, userName, createdAt, ink, background, onEdit
         </div>
       </div>
     </div>
-  );
-}
-
-function Logo() {
-  return (
-    <svg
-      width="26"
-      height="26"
-      viewBox="0 0 32 32"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden
-    >
-      <rect x="3" y="3" width="26" height="26" rx="3" opacity="0.6" />
-      <path d="M8 22 L14 10 L18 18 L24 8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }
