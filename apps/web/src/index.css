@@ -515,6 +515,43 @@
     opacity: 0.85;
   }
 
+  /* ── Top-bar menu ────────────────────────────────────── */
+  .sm-menu {
+    position: relative;
+  }
+  .sm-menu-list {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 60;
+    min-width: 200px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.1));
+    background: var(--sm-bg, #fff);
+    color: var(--sm-fg, #0f172a);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  }
+  .sm-menu-item {
+    display: block;
+    width: 100%;
+    padding: 7px 10px !important;
+    border-radius: 7px;
+    text-align: left;
+    font-size: 13px !important;
+  }
+  .sm-menu-item:hover {
+    background: var(--sm-hover, rgb(0 0 0 / 0.05)) !important;
+  }
+  .sm-menu-item[data-danger] {
+    color: #dc2626;
+  }
+  .sm-menu-sep {
+    margin: 6px 4px;
+    border: 0;
+    border-top: 1px solid var(--sm-line, rgb(0 0 0 / 0.1));
+  }
+
   /* ── Modal ───────────────────────────────────────────── */
   .sm-modal-backdrop {
     position: fixed;
@@ -734,5 +771,10 @@
 /* Library opens from the header now. */
 .sm-canvas .excalidraw .default-sidebar-trigger,
 .sm-canvas .excalidraw .layer-ui__wrapper__top-right .sidebar-trigger__label-element {
+  display: none;
+}
+
+/* The ☰ menu moved to the top bar, so hide Excalidraw's own trigger on the board. */
+.sm-canvas .excalidraw .main-menu-trigger {
   display: none;
 }

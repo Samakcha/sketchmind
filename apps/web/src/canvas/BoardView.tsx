@@ -8,6 +8,7 @@ import {
   getSceneVersion,
   newElementWith,
   restoreElements,
+  serializeAsJSON,
 } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type {
@@ -33,6 +34,7 @@ import { SettingsDialog } from '../settings/SettingsDialog';
 import { snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
 import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
 import { EditableTitle } from './EditableTitle';
+import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
 import { PenPicker } from './PenPicker';
 import { LibraryIcon, RecenterButton } from './RecenterButton';
 import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
@@ -373,6 +375,42 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     });
   }, [api]);
 
+  const [clearOpen, setClearOpen] = useState(false);
+  const openDialog = useCallback(
+    (name: 'imageExport' | 'jsonExport' | 'help') =>
+      api?.updateScene({ appState: { openDialog: { name } } }),
+    [api],
+  );
+  const saveToFile = useCallback(() => {
+    if (!api) return;
+    const json = serializeAsJSON(
+      api.getSceneElements(),
+      api.getAppState(),
+      api.getFiles(),
+      'local',
+    );
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${name.trim() || 'board'}.excalidraw`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [api, name]);
+  const clearBoard = useCallback(() => {
+    api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  }, [api]);
+  const menuItems: (MenuItem | null)[] = [
+    { label: 'All boards', onSelect: () => setBoardsOpen(true) },
+    { label: 'Settings', onSelect: () => setSettingsOpen(true) },
+    null,
+    { label: 'Save to file', onSelect: saveToFile },
+    { label: 'Export…', onSelect: () => openDialog('jsonExport') },
+    { label: 'Save as image…', onSelect: () => openDialog('imageExport') },
+    { label: 'Clear board', onSelect: () => setClearOpen(true), danger: true },
+    null,
+    { label: 'Help', onSelect: () => openDialog('help') },
+  ];
+
   const initialData = useMemo(
     (): ExcalidrawInitialDataState => ({
       elements: board.elements,
@@ -399,14 +437,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     <div className="sm-app" data-theme={spec.excalidrawTheme} data-board={theme}>
       <header className="sm-header">
         <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            className="sm-btn-ghost"
-            onClick={() => setBoardsOpen(true)}
-            title="All boards"
-          >
-            <span aria-hidden>▦</span> Boards
-          </button>
+          <HeaderMenu items={menuItems} />
           <EditableTitle
             value={name}
             onSave={(n) => {
@@ -496,17 +527,9 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
                 </>
               )}
             >
-              <MainMenu>
-                <MainMenu.Item onSelect={() => setBoardsOpen(true)}>All boards</MainMenu.Item>
-                <MainMenu.Item onSelect={() => setSettingsOpen(true)}>Settings</MainMenu.Item>
-                <MainMenu.Separator />
-                <MainMenu.DefaultItems.SaveToActiveFile />
-                <MainMenu.DefaultItems.Export />
-                <MainMenu.DefaultItems.SaveAsImage />
-                <MainMenu.DefaultItems.ClearCanvas />
-                <MainMenu.Separator />
-                <MainMenu.DefaultItems.Help />
-              </MainMenu>
+              {/* Hidden on the board (see index.css): the menu lives in the top bar.
+                  Kept so Excalidraw doesn't fall back to its own default menu. */}
+              <MainMenu />
               <Footer>
                 <PenPicker pens={spec.pens} active={pen} onPick={pickPen} />
               </Footer>
@@ -540,6 +563,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       </div>
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {clearOpen && <ConfirmClear onConfirm={clearBoard} onClose={() => setClearOpen(false)} />}
       {boardsOpen && (
         <BoardsModal
           currentId={board.id}
