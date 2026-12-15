@@ -20,18 +20,16 @@ export function TitleBlock({ title, userName, createdAt, ink, background, onEdit
     <div className="sm-titleblock" style={{ color: ink, borderColor: ink, background }}>
       <div className="sm-tb-row sm-tb-head">
         <div className="min-w-0">
-          <div className="text-[13px] font-extrabold tracking-[0.12em]">
-            {APP_NAME.toUpperCase()}
-          </div>
-          <div className="mt-0.5 inline-block bg-current px-1 text-[8px] font-bold tracking-[0.2em]">
-            <span style={{ color: background }}>AI WHITEBOARD</span>
+          <div className="text-[21px] leading-none font-bold">{APP_NAME}</div>
+          <div className="mt-1 inline-block rounded-sm bg-current px-1.5 text-[12px] leading-[1.25] font-semibold">
+            <span style={{ color: background }}>AI whiteboard</span>
           </div>
         </div>
         <Logo />
       </div>
       <div className="sm-tb-row">
-        <span className="sm-tb-label">TITLE</span>
-        <span className="truncate text-[12px] font-semibold" title={title}>
+        <span className="sm-tb-label">Title</span>
+        <span className="block truncate text-[18px] font-semibold" title={title}>
           {title}
         </span>
       </div>
@@ -42,12 +40,12 @@ export function TitleBlock({ title, userName, createdAt, ink, background, onEdit
           onClick={onEditName}
           title="Change your name in Settings"
         >
-          <span className="sm-tb-label">NAME</span>
-          <span className="block truncate text-[11px]">{userName || 'Add your name'}</span>
+          <span className="sm-tb-label">Name</span>
+          <span className="block truncate text-[16px]">{userName || 'Add your name'}</span>
         </button>
         <div className="sm-tb-cell border-l" style={{ borderColor: ink }}>
-          <span className="sm-tb-label">DATE</span>
-          <span className="block text-[11px]">{date}</span>
+          <span className="sm-tb-label">Date</span>
+          <span className="block text-[16px]">{date}</span>
         </div>
       </div>
     </div>
