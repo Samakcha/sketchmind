@@ -137,8 +137,8 @@
   .sm-titleblock {
     width: 250px;
     border: 1.5px solid;
-    /* Handwritten, like a stamp filled in by hand. */
-    font-family: 'Dancing Script Variable', 'Dancing Script', cursive;
+    /* Handwritten print, the same hand-drawn font as text on the board. */
+    font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
     line-height: 1.2;
     pointer-events: auto;
     user-select: none;
@@ -164,8 +164,8 @@
   }
   .sm-tb-label {
     display: block;
-    font-size: 12px;
-    line-height: 1.1;
+    font-size: 10px;
+    line-height: 1.2;
     opacity: 0.75;
   }
 
