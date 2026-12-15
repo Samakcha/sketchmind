@@ -593,6 +593,11 @@
 .sm-canvas .excalidraw .App-menu_top {
   grid-template-columns: auto 1fr auto;
 }
+/* The title block + recenter group hugs the right edge, so the recenter
+ * button lines up with the help button at the bottom right. */
+.sm-canvas .excalidraw .App-menu_top > .layer-ui__wrapper__top-right {
+  grid-column: 3;
+}
 .sm-canvas .excalidraw .App-menu_top .shapes-section {
   position: absolute;
   left: 0;
@@ -727,6 +732,7 @@
   bottom: 0;
 }
 /* Library opens from the header now. */
-.sm-canvas .excalidraw .default-sidebar-trigger {
+.sm-canvas .excalidraw .default-sidebar-trigger,
+.sm-canvas .excalidraw .layer-ui__wrapper__top-right .sidebar-trigger__label-element {
   display: none;
 }
