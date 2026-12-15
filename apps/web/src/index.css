@@ -582,3 +582,81 @@
 .sm-canvas .excalidraw div:has(> .color-picker-container [data-testid='color-top-pick-#1e1e1e']) {
   display: none;
 }
+
+/* ── Vertical toolbar on the left ────────────────────────
+ * Excalidraw puts its shape tools in a horizontal bar at the top centre.
+ * We pull that bar out of the top row and stand it up along the left edge,
+ * under the ☰ menu. The top row then only holds the menu, the title block
+ * and Library, so the title block has room even on small screens. */
+.sm-canvas .excalidraw .App-menu_top {
+  grid-template-columns: auto 1fr auto;
+}
+.sm-canvas .excalidraw .App-menu_top .shapes-section {
+  position: absolute;
+  left: 0;
+  top: calc(var(--sm-tool-top, 0.75rem) + 3rem);
+  z-index: 3;
+}
+.sm-canvas .excalidraw .shapes-section .App-toolbar-container {
+  grid-auto-flow: row;
+  justify-items: start;
+}
+.sm-canvas .excalidraw .shapes-section .App-toolbar {
+  width: auto;
+}
+.sm-canvas .excalidraw .shapes-section .App-toolbar > .Stack_horizontal {
+  grid-auto-flow: row;
+  justify-items: center;
+}
+.sm-canvas .excalidraw .shapes-section .App-toolbar__divider {
+  width: 1.5rem;
+  height: 1px;
+  margin: 0.25rem auto;
+}
+/* Hints (e.g. "Hold Shift…") would float oddly next to a vertical bar. */
+.sm-canvas .excalidraw .shapes-section .HintViewer {
+  display: none;
+}
+/* The "more tools" menu opens to the right of the bar instead of below it. */
+.sm-canvas .excalidraw .shapes-section .App-toolbar__extra-tools-dropdown {
+  left: calc(100% + 0.5rem);
+  right: auto;
+  top: auto;
+  bottom: 0;
+  margin-top: 0;
+}
+/* The shape properties panel sits to the right of the toolbar, not under it. */
+.sm-canvas .excalidraw .App-menu__left {
+  margin-left: 4rem;
+}
+/* Phone / narrow layout: Excalidraw's compact toolbar, also stood up on the left. */
+.sm-canvas .excalidraw .App-top-bar .App-toolbar-container {
+  grid-auto-flow: row;
+  justify-content: start;
+  justify-items: start;
+}
+.sm-canvas .excalidraw .App-top-bar {
+  align-items: flex-start;
+}
+.sm-canvas .excalidraw .App-toolbar--mobile > .Stack_horizontal {
+  grid-auto-flow: row;
+  justify-items: center;
+}
+.sm-canvas .excalidraw .App-toolbar--mobile .App-toolbar__divider {
+  width: 1.5rem;
+  height: 1px;
+  margin: 0.25rem auto;
+}
+/* Short screens: tighter tool buttons so the bar clears the zoom controls. */
+@media (max-height: 820px) {
+  .sm-canvas .excalidraw .shapes-section .App-toolbar-container .ToolIcon__icon {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+/* Narrow screens: a slimmer title block. */
+@media (max-width: 900px) {
+  .sm-titleblock {
+    width: 210px;
+  }
+}
