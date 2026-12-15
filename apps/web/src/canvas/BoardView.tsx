@@ -384,6 +384,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     // Listen on the window so a release anywhere (even over the page being
     // turned, or outside the board) is never missed.
     const stop = () => {
+      document.documentElement.classList.remove('sm-grabbing');
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', release);
@@ -431,6 +432,8 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     // threshold the board turns, otherwise it lays back down.
     const release = () => finish(!flip || pulled >= PULL_COMMIT);
 
+    // Grabbing hand everywhere until the corner is let go.
+    document.documentElement.classList.add('sm-grabbing');
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);

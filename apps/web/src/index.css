@@ -861,3 +861,8 @@
 .sm-corner:active {
   cursor: grabbing;
 }
+/* While the corner is held, keep the grabbing hand over everything. */
+html.sm-grabbing,
+html.sm-grabbing * {
+  cursor: grabbing !important;
+}
