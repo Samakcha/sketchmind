@@ -6,7 +6,7 @@ interface Props {
   onPick: (pen: PenColor) => void;
 }
 
-/** The only stroke colours offered: two per board theme. */
+/** The only stroke colours offered: the board's two pens plus the shared orange. */
 export function PenPicker({ pens, active, onPick }: Props) {
   return (
     <div className="sm-pens" role="radiogroup" aria-label="Pen colour">

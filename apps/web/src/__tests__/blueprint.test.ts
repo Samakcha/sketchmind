@@ -24,4 +24,9 @@ describe('snapToPen', () => {
   it('leaves transparent alone', () => {
     expect(snapToPen('transparent', 'blue')).toBe('transparent');
   });
+
+  it('keeps the shared orange pen on both boards', () => {
+    expect(snapToPen(PENS.orange.hex, 'blue')).toBe(PENS.orange.hex);
+    expect(snapToPen(PENS.orange.hex, 'black')).toBe(PENS.orange.hex);
+  });
 });

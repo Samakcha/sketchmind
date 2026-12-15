@@ -278,7 +278,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     };
   }, [api]);
 
-  // Keep every stroke on one of the theme's two pens (also catches pasted content).
+  // Keep every stroke on one of the theme's pens (also catches pasted content).
   useEffect(() => {
     if (!api) return;
     const enforce = () => {

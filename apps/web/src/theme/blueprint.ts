@@ -2,7 +2,7 @@
 export type BoardTheme = 'blue' | 'black';
 
 export interface PenColor {
-  id: 'white' | 'black' | 'blue';
+  id: 'white' | 'black' | 'blue' | 'orange';
   name: string;
   hex: string;
 }
@@ -11,6 +11,8 @@ export const PENS = {
   white: { id: 'white', name: 'White', hex: '#ffffff' },
   black: { id: 'black', name: 'Black', hex: '#1b1b1b' },
   blue: { id: 'blue', name: 'Blue', hex: '#4c9aff' },
+  /** Royal orange: the accent pen, the same on both boards. */
+  orange: { id: 'orange', name: 'Orange', hex: '#f9812a' },
 } as const satisfies Record<string, PenColor>;
 
 export interface ThemeSpec {
@@ -22,7 +24,8 @@ export interface ThemeSpec {
   ink: string;
   /** Excalidraw UI theme that matches the board. */
   excalidrawTheme: 'light' | 'dark';
-  pens: readonly [PenColor, PenColor];
+  /** The board's own two pens, then the orange shared by both boards. */
+  pens: readonly [PenColor, PenColor, PenColor];
   /** Pen used for new drawings and inserted AI notes. */
   defaultPen: PenColor;
 }
@@ -34,7 +37,7 @@ export const THEMES: Record<BoardTheme, ThemeSpec> = {
     background: '#1e5fd8',
     ink: '#ffffff',
     excalidrawTheme: 'light',
-    pens: [PENS.white, PENS.black],
+    pens: [PENS.white, PENS.black, PENS.orange],
     defaultPen: PENS.white,
   },
   black: {
@@ -43,7 +46,7 @@ export const THEMES: Record<BoardTheme, ThemeSpec> = {
     background: '#2a2a2b',
     ink: '#ffffff',
     excalidrawTheme: 'dark',
-    pens: [PENS.blue, PENS.white],
+    pens: [PENS.blue, PENS.white, PENS.orange],
     defaultPen: PENS.white,
   },
 };
@@ -63,9 +66,10 @@ export function luminance(hex: string): number | null {
 }
 
 /**
- * Map any stroke colour to one of the theme's two pens, so drawings always
- * contrast with the board: light colours become white, the rest become the
- * theme's dark pen (black on blue, blue on black).
+ * Map any stroke colour to one of the theme's pens, so drawings always
+ * contrast with the board: the theme's pens (orange included) stay, light
+ * colours become white, the rest become the theme's dark pen (black on blue,
+ * blue on black).
  */
 export function snapToPen(color: string, theme: BoardTheme): string {
   const spec = THEMES[theme];
@@ -73,6 +77,6 @@ export function snapToPen(color: string, theme: BoardTheme): string {
   if (color === 'transparent') return color;
   const lum = luminance(color);
   const light = lum !== null && lum > 0.5;
-  const dark = spec.pens.find((p) => p.id !== 'white')!;
+  const dark = spec.pens.find((p) => p.id === 'black' || p.id === 'blue')!;
   return light ? PENS.white.hex : dark.hex;
 }

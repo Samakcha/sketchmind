@@ -614,7 +614,7 @@
 .sm-canvas .excalidraw .layer-ui__wrapper {
   background: transparent;
 }
-/* Only our two pens: hide Excalidraw's stroke colour picker (its top picks start with #1e1e1e). */
+/* Only our own pens: hide Excalidraw's stroke colour picker (its top picks start with #1e1e1e). */
 .sm-canvas
   .excalidraw
   h3:has(+ div > .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
