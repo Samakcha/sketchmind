@@ -33,6 +33,8 @@ export interface Flip {
   set(s: number): void;
   /** Fold distance that puts the page's corner under a screen point. */
   fromPoint(clientX: number, clientY: number): number;
+  /** How far across the board a screen point is, from the bottom-left (0) to the top-right corner (1). */
+  share(clientX: number, clientY: number): number;
   /** Animate to a fold distance. */
   animate(to: number, ms: number): Promise<void>;
   /** Fade the old side out instead of peeling it (reduced motion). */
@@ -150,6 +152,10 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
       const r = board.getBoundingClientRect();
       // The corner lands at f = s * (1 + LIFT).
       return f([clientX - r.left, clientY - r.top]) / (1 + LIFT);
+    },
+    share(clientX, clientY) {
+      const r = board.getBoundingClientRect();
+      return f([clientX - r.left, clientY - r.top]) / ((W + H) / SQRT2);
     },
     animate(target, ms) {
       cancelAnimationFrame(raf);

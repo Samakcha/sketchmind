@@ -68,6 +68,8 @@ interface FabPos {
 
 /** How long a full page turn takes, in ms. */
 const TURN_MS = 1800;
+/** How far across the board (corner to corner) the page must be pulled before it turns. */
+const PULL_COMMIT = 0.55;
 const GRID = 20; // scene px per small square; every 5th line is stronger
 
 export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNewBoard }: Props) {
@@ -362,50 +364,75 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     });
   };
 
-  /** Pulling the bottom-left corner: the page follows the pointer. */
+  /**
+   * Pulling the bottom-left corner: the page follows the pointer. Once it is
+   * pulled past PULL_COMMIT of the way the board turns by itself; letting go
+   * earlier, or the pointer leaving the window, lays it back down.
+   */
   const otherTheme: BoardTheme = theme === 'blue' ? 'black' : 'blue';
-  const pull = useRef<{ flip: Flip | null; from: BoardTheme; x: number; y: number } | null>(null);
   const onCornerDown = (e: ReactPointerEvent) => {
-    if (isFlipping()) return;
+    if (isFlipping() || e.button !== 0) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    pull.current = { flip: null, from: theme, x: e.clientX, y: e.clientY };
-  };
-  const onCornerMove = (e: ReactPointerEvent) => {
-    const p = pull.current;
-    if (!p) return;
-    if (!p.flip) {
-      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) return;
-      p.flip = beginFlip(p.from === 'blue' ? 'black' : 'blue');
-      if (!p.flip) {
-        pull.current = null;
+    const from = theme;
+    const to: BoardTheme = from === 'blue' ? 'black' : 'blue';
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let flip: Flip | null = null;
+    let ended = false;
+
+    // Listen on the window so a release anywhere (even over the page being
+    // turned, or outside the board) is never missed.
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
+      document.documentElement.removeEventListener('pointerleave', cancel);
+    };
+    const finish = (turn: boolean) => {
+      if (ended) return;
+      ended = true;
+      stop();
+      if (!flip) {
+        // A click rather than a drag: turn the page by itself.
+        if (turn) changeTheme(to);
         return;
       }
-    }
-    p.flip.set(p.flip.fromPoint(e.clientX, e.clientY));
-  };
-  const onCornerUp = () => {
-    const p = pull.current;
-    pull.current = null;
-    if (!p) return;
-    if (!p.flip) {
-      // A click rather than a drag: turn the page by itself.
-      changeTheme(p.from === 'blue' ? 'black' : 'blue');
-      return;
-    }
-    const flip = p.flip;
-    const ratio = flip.progress / flip.end;
-    if (ratio > 0.2) {
-      // Far enough: let go and the page finishes turning.
-      saveTheme(p.from === 'blue' ? 'black' : 'blue');
-      void flip.animate(flip.end, TURN_MS * (1 - ratio) + 300).then(() => flip.dispose());
-    } else {
-      // Not far enough: the page falls back and the colour stays.
-      void flip.animate(0, 450).then(() => {
-        setTheme(p.from);
-        afterPaint(() => flip.dispose());
-      });
-    }
+      const f = flip;
+      if (turn) {
+        saveTheme(to);
+        const left = 1 - f.progress / f.end;
+        void f.animate(f.end, Math.max(500, TURN_MS * left)).then(() => f.dispose());
+      } else {
+        // Back to where it started: the page falls flat and the colour stays.
+        void f.animate(0, 500).then(() => {
+          setTheme(from);
+          afterPaint(() => f.dispose());
+        });
+      }
+    };
+    const move = (ev: PointerEvent) => {
+      if (ended) return;
+      if (!flip) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+        flip = beginFlip(to);
+        if (!flip) {
+          ended = true;
+          stop();
+          return;
+        }
+      }
+      flip.set(flip.fromPoint(ev.clientX, ev.clientY));
+      if (flip.share(ev.clientX, ev.clientY) >= PULL_COMMIT) finish(true);
+    };
+    const release = () => finish(!flip);
+    const cancel = () => finish(false);
+
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', cancel);
+    document.documentElement.addEventListener('pointerleave', cancel);
   };
 
   const runAction = useCallback(
@@ -577,9 +604,6 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
             className="sm-corner"
             style={{ ['--corner-back' as string]: THEMES[otherTheme].background }}
             onPointerDown={onCornerDown}
-            onPointerMove={onCornerMove}
-            onPointerUp={onCornerUp}
-            onPointerCancel={onCornerUp}
             title={`Pull the corner to flip to ${THEMES[otherTheme].name}`}
             aria-label={`Flip the board to ${THEMES[otherTheme].name}`}
             onKeyDown={(e) => {
