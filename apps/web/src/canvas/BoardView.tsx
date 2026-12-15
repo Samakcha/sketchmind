@@ -365,9 +365,9 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   };
 
   /**
-   * Pulling the bottom-left corner: the page follows the pointer. Once it is
-   * pulled past PULL_COMMIT of the way the board turns by itself; letting go
-   * earlier, or the pointer leaving the window, lays it back down.
+   * Pulling the bottom-left corner: the page follows the pointer the whole
+   * way, back and forth. On letting go it turns over if it was past
+   * PULL_COMMIT of the way across, and lays back down otherwise.
    */
   const otherTheme: BoardTheme = theme === 'blue' ? 'black' : 'blue';
   const onCornerDown = (e: ReactPointerEvent) => {
@@ -379,15 +379,16 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     const y0 = e.clientY;
     let flip: Flip | null = null;
     let ended = false;
+    let pulled = 0; // how far across the board the pointer is, 0–1
 
     // Listen on the window so a release anywhere (even over the page being
     // turned, or outside the board) is never missed.
     const stop = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', cancel);
-      window.removeEventListener('blur', cancel);
-      document.documentElement.removeEventListener('pointerleave', cancel);
+      window.removeEventListener('pointercancel', release);
+      window.removeEventListener('blur', release);
+      document.documentElement.removeEventListener('pointerleave', release);
     };
     const finish = (turn: boolean) => {
       if (ended) return;
@@ -424,16 +425,17 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       }
       // Never smaller than the dog-ear (shown 1.25× while hovered), so it grows out of it.
       flip.set(Math.max(REST * 1.25, flip.fromPoint(ev.clientX, ev.clientY)));
-      if (flip.share(ev.clientX, ev.clientY) >= PULL_COMMIT) finish(true);
+      pulled = flip.share(ev.clientX, ev.clientY);
     };
-    const release = () => finish(!flip);
-    const cancel = () => finish(false);
+    // Letting go (or the pointer leaving the window) decides: past the
+    // threshold the board turns, otherwise it lays back down.
+    const release = () => finish(!flip || pulled >= PULL_COMMIT);
 
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', cancel);
-    window.addEventListener('blur', cancel);
-    document.documentElement.addEventListener('pointerleave', cancel);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('blur', release);
+    document.documentElement.addEventListener('pointerleave', release);
   };
 
   const runAction = useCallback(
