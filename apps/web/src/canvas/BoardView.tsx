@@ -34,6 +34,7 @@ import { SettingsDialog } from '../settings/SettingsDialog';
 import { snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
 import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
 import { EditableTitle } from './EditableTitle';
+import { isFlipping, prepareFlip } from './flip';
 import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
 import { PenPicker } from './PenPicker';
 import { LibraryIcon, RecenterButton } from './RecenterButton';
@@ -80,6 +81,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   themeRef.current = theme;
 
   const gridRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
   const rulersRef = useRef<RulersHandle>(null);
   const viewRef = useRef<Viewport>({
     scrollX: board.view?.scrollX ?? 0,
@@ -328,6 +330,16 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   );
 
   const changeTheme = (t: BoardTheme) => {
+    if (t === theme || isFlipping()) return;
+    // Turn the board over like a page, peeling from the bottom-left corner.
+    const play =
+      boardRef.current &&
+      prepareFlip(boardRef.current, {
+        toBackground: THEMES[t].background,
+        reduceMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      });
+    // Start once the new colour has painted underneath the snapshot.
+    if (play) requestAnimationFrame(() => requestAnimationFrame(play));
     setTheme(t);
     if (persisted.current) void setBoardTheme(board.id, t);
   };
@@ -494,7 +506,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       </header>
 
       <div className="sm-body">
-        <div className="sm-board" style={{ background: spec.background }}>
+        <div ref={boardRef} className="sm-board" style={{ background: spec.background }}>
           <Rulers ref={rulersRef} ink={spec.ink} background={spec.background} />
           <div className="sm-canvas" style={{ inset: RULER }}>
             <div ref={gridRef} className="sm-grid" style={{ ['--grid-ink' as string]: spec.ink }} />

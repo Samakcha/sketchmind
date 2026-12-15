@@ -778,3 +778,33 @@
 .sm-canvas .excalidraw .main-menu-trigger {
   display: none;
 }
+
+/* ── Page-turn when switching board colour (see canvas/flip.ts) ── */
+.sm-flip {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  overflow: hidden;
+}
+.sm-flip > .sm-flip-page {
+  position: absolute !important;
+  inset: 0;
+  flex: none;
+}
+.sm-flip-fill {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+.sm-flip-flapwrap {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.35));
+}
+.sm-flip-flap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
