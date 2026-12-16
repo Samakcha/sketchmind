@@ -6,6 +6,7 @@ import {
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { selectionToGraph, type BoardGraph } from '@sketchmind/shared';
+import { findFreeSpot } from './freeSpot';
 import { THEMES, type BoardTheme } from '../theme/blueprint';
 
 export type ExcalidrawAPI = ExcalidrawImperativeAPI;
@@ -91,7 +92,10 @@ export function wrapText(text: string, width = 64): string {
     .join('\n');
 }
 
-/** Add `text` as a note next to the current selection (or to the right of everything). */
+/**
+ * Add `text` as a note next to the current selection (or to the right of everything),
+ * moved down or aside if that spot is already taken.
+ */
 export function insertNote(api: ExcalidrawAPI, text: string, theme: BoardTheme) {
   const all = api.getSceneElements();
   const selected = selectedIdsOf(api);
@@ -120,10 +124,19 @@ export function insertNote(api: ExcalidrawAPI, text: string, theme: BoardTheme) 
     },
   ]);
   if (!note) return;
+  // Don't drop the note on top of other shapes: slide it to the nearest empty spot.
+  const taken = all
+    .filter((el) => !el.isDeleted)
+    .map((el) => {
+      const [x1, y1, x2, y2] = getCommonBounds([el]);
+      return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+    });
+  const spot = findFreeSpot(taken, { width: note.width, height: note.height }, { x, y });
+  const placed = { ...note, ...spot };
   api.updateScene({
-    elements: [...api.getSceneElementsIncludingDeleted(), note],
-    appState: { selectedElementIds: { [note.id]: true } },
+    elements: [...api.getSceneElementsIncludingDeleted(), placed],
+    appState: { selectedElementIds: { [placed.id]: true } },
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
-  api.scrollToContent([note], { animate: true, duration: 300 });
+  api.scrollToContent([placed], { animate: true, duration: 300 });
 }
