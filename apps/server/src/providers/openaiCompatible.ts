@@ -93,7 +93,7 @@ export class OpenAICompatibleProvider implements AIProvider {
 
     if (!res.ok || !res.body) {
       const retryAfter = Number.parseInt(res.headers.get('retry-after') ?? '', 10);
-      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 300);
       throw new ProviderError(
         `HTTP ${res.status}${detail ? `: ${detail}` : ''}`,
         this.name,

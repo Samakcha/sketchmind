@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../ui/motion';
 import { ChatView } from './ChatView';
 import { AnswerMarkdown, ErrorBox } from './Markdown';
+import { Thinking, THINKING_PHRASES } from './Thinking';
 import { ACTION_LABELS, type AIRun } from './useAI';
 import type { ChatTurn } from './useChat';
 
@@ -308,9 +309,12 @@ function RunView({
       )}
 
       {busy && (
-        <div className="mt-2 flex items-center gap-2 text-[13px] text-slate-500 dark:text-slate-400">
-          <span className="sm-spinner" aria-hidden />
-          {run.statusMessage ?? (run.status === 'loading' ? 'Thinking…' : 'Writing…')}
+        <div className="mt-2">
+          <Thinking
+            phrases={THINKING_PHRASES[run.action]}
+            status={run.statusMessage}
+            writing={run.status === 'streaming'}
+          />
         </div>
       )}
 

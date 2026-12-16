@@ -93,7 +93,9 @@ export function generateWithFallback(
       if (hedgeMs <= 0 || next >= providers.length) return;
       hedgeTimer = setTimeout(() => {
         if (settled) return;
-        opts.log?.(`[ai] ${current.name} is slow to start, also asking ${providers[next]!.name}`);
+        opts.log?.(
+          `[ai] ${current.name} (${current.model}) is slow to start, also asking ${providers[next]!.name} (${providers[next]!.model})`,
+        );
         launch();
       }, hedgeMs);
     };
@@ -154,8 +156,10 @@ export function generateWithFallback(
               retryAfter = Math.min(retryAfter ?? Infinity, err.retryAfterSeconds);
             }
           }
-          failures.push(`${provider.name}: ${err.message}`);
-          opts.log?.(`[ai] ${provider.name} failed, trying next: ${err.message}`);
+          failures.push(`${provider.name} (${provider.model}): ${err.message}`);
+          opts.log?.(
+            `[ai] ${provider.name} (${provider.model}) failed, trying next: ${err.message}`,
+          );
           if (next < providers.length) launch();
           else if (running === 0) giveUp();
         });

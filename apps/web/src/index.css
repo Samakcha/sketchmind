@@ -479,17 +479,108 @@
     border-radius: 4px;
     background: var(--sm-hover);
   }
-  .sm-spinner {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    animation: sm-spin 0.8s linear infinite;
+  /* ── AI "thinking" indicator ───────────────────────── */
+  .sm-thinking {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+    font-size: 13px;
+    color: var(--sm-muted);
   }
-  @keyframes sm-spin {
+  .sm-thinking-pen {
+    flex-shrink: 0;
+    overflow: visible;
+    color: var(--sm-accent);
+  }
+  .sm-thinking-trail {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 100;
+    animation: sm-draw 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+  .sm-thinking-tip {
+    fill: currentColor;
+    offset-rotate: 0deg;
+    animation: sm-tip 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    filter: drop-shadow(0 0 3px currentColor);
+  }
+  @keyframes sm-draw {
+    0% {
+      stroke-dashoffset: 100;
+      opacity: 1;
+    }
+    70% {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+    100% {
+      stroke-dashoffset: 0;
+      opacity: 0;
+    }
+  }
+  @keyframes sm-tip {
+    0% {
+      offset-distance: 0%;
+      opacity: 1;
+    }
+    70% {
+      offset-distance: 100%;
+      opacity: 1;
+    }
+    100% {
+      offset-distance: 100%;
+      opacity: 0;
+    }
+  }
+  .sm-thinking-text {
+    position: relative;
+    display: inline-flex;
+    overflow: hidden;
+  }
+  .sm-shimmer {
+    display: inline-block;
+    white-space: nowrap;
+    background: linear-gradient(
+      90deg,
+      var(--sm-muted) 0%,
+      var(--sm-muted) 35%,
+      var(--sm-fg) 50%,
+      var(--sm-muted) 65%,
+      var(--sm-muted) 100%
+    );
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: sm-shimmer 2s linear infinite;
+  }
+  @keyframes sm-shimmer {
+    from {
+      background-position: 100% 0;
+    }
     to {
-      transform: rotate(360deg);
+      background-position: -150% 0;
+    }
+  }
+  .sm-thinking-time {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sm-thinking-trail,
+    .sm-thinking-tip,
+    .sm-shimmer {
+      animation: none;
+    }
+    .sm-thinking-trail {
+      stroke-dashoffset: 0;
+    }
+    .sm-thinking-tip {
+      offset-distance: 100%;
     }
   }
 

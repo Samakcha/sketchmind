@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../ui/motion';
 import { AnswerMarkdown, ErrorBox } from './Markdown';
+import { Thinking, THINKING_PHRASES } from './Thinking';
 import { MAX_QUESTION_CHARS, type ChatTurn } from './useChat';
 
 interface Props {
@@ -233,9 +234,8 @@ function AssistantTurn({ turn, showProvider, onFocus, onInsert }: { turn: ChatTu
         />
       )}
       {turn.status && (
-        <div className="mt-1 flex items-center gap-2 text-[13px] text-slate-500 dark:text-slate-400">
-          <span className="sm-spinner" aria-hidden />
-          {turn.status === 'loading' ? 'Thinking…' : 'Writing…'}
+        <div className="mt-1">
+          <Thinking phrases={THINKING_PHRASES.chat} writing={turn.status === 'streaming'} />
         </div>
       )}
       {turn.error && <ErrorBox error={turn.error} />}

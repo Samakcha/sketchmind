@@ -58,6 +58,8 @@ export function loadConfig(env: Env): ServerConfig {
         name: 'groq',
         apiKey: env.GROQ_API_KEY,
         model: env.GROQ_MODEL,
+        // gpt-oss models think first; "low" makes empty or cut-off replies much rarer.
+        reasoningEffort: env.GROQ_REASONING_EFFORT ?? 'low',
         baseUrl: env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1',
       },
       openrouter: {

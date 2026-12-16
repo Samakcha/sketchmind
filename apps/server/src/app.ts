@@ -225,7 +225,6 @@ export function createApp({ config, providers, getIp, log = console.log }: AppDe
         }
 
         if (action === 'find_gaps') {
-          await send(stream, 'status', { message: 'Looking for deeper problems…' });
           const { result, provider, raw } = await runFindGaps(providers, req, {
             ...chainOpts,
             onRetry: () => void send(stream, 'status', { message: 'Tidying up the AI reply…' }),
