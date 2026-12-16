@@ -33,7 +33,8 @@ pen colours that contrast with it: white or black on blue, and blue or white on 
 - Answers stream in as Markdown. Node references like `n3` become chips that jump to that shape.
   **Copy** and **Insert on board** work on every answer.
 - The server tries Gemini, then Groq, then OpenRouter (Ollama works for local development). It falls back
-  automatically on errors, timeouts or rate limits, and it applies per-IP rate limits, input size limits and a
+  automatically on errors, timeouts or rate limits; if a provider is slow to start (5 seconds by default) it
+  also asks the next one and keeps whichever answers first, and it applies per-IP rate limits, input size limits and a
   short result cache.
 - Settings: your name (shown in the title block), "I'm using this for…" (General, Student, Developer,
   Product / team), and a data and privacy note.
@@ -105,21 +106,22 @@ When the server starts, it prints the providers it will use, in order.
 
 ## Environment variables (`apps/server/.env`)
 
-| Variable                                      | Default                     | Meaning                                                                       |
-| --------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------- |
-| `PORT`                                        | `8787`                      | API port                                                                      |
-| `CORS_ORIGIN`                                 | `http://localhost:5173`     | Comma-separated origins allowed to call the API                               |
-| `TRUST_PROXY`                                 | `false`                     | Read the client IP from `X-Forwarded-For` / `CF-Connecting-IP` (behind a CDN) |
-| `AI_PROVIDER_ORDER`                           | `gemini,groq,openrouter`    | Providers to try, in order. Providers without a key or model are skipped      |
-| `GEMINI_API_KEY`, `GEMINI_MODEL`              |                             | Gemini, through its OpenAI-compatible endpoint                                |
-| `GEMINI_REASONING_EFFORT`                     | `low`                       | How long Gemini thinks first; lower answers sooner. Empty = model default     |
-| `GROQ_API_KEY`, `GROQ_MODEL`                  |                             | Groq                                                                          |
-| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`      |                             | OpenRouter (`:free` models)                                                   |
-| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`             | `http://localhost:11434/v1` | Local Ollama                                                                  |
-| `AI_TIMEOUT_MS`                               | `45000`                     | Max wait for the first token (and between tokens) before trying the next one  |
-| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | `10`, `200`                 | Per-IP limits; over the limit you get a friendly 429                          |
-| `MAX_NODES`, `MAX_CHARS`                      | `300`, `30000`              | Input size limits per request                                                 |
-| `CACHE_TTL_SECONDS`                           | `600`                       | How long identical requests are answered from cache                           |
+| Variable                                      | Default                     | Meaning                                                                        |
+| --------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------ |
+| `PORT`                                        | `8787`                      | API port                                                                       |
+| `CORS_ORIGIN`                                 | `http://localhost:5173`     | Comma-separated origins allowed to call the API                                |
+| `TRUST_PROXY`                                 | `false`                     | Read the client IP from `X-Forwarded-For` / `CF-Connecting-IP` (behind a CDN)  |
+| `AI_PROVIDER_ORDER`                           | `gemini,groq,openrouter`    | Providers to try, in order. Providers without a key or model are skipped       |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`              |                             | Gemini, through its OpenAI-compatible endpoint                                 |
+| `GEMINI_REASONING_EFFORT`                     | `low`                       | How long Gemini thinks first; lower answers sooner. Empty = model default      |
+| `GROQ_API_KEY`, `GROQ_MODEL`                  |                             | Groq                                                                           |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`      |                             | OpenRouter (`:free` models)                                                    |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`             | `http://localhost:11434/v1` | Local Ollama                                                                   |
+| `AI_TIMEOUT_MS`                               | `45000`                     | Max wait for the first token (and between tokens) before trying the next one   |
+| `AI_HEDGE_MS`                                 | `5000`                      | Head start before also asking the next provider; first to answer wins. 0 = off |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | `10`, `200`                 | Per-IP limits; over the limit you get a friendly 429                           |
+| `MAX_NODES`, `MAX_CHARS`                      | `300`, `30000`              | Input size limits per request                                                  |
+| `CACHE_TTL_SECONDS`                           | `600`                       | How long identical requests are answered from cache                            |
 
 For the web app, `VITE_API_URL` (in `apps/web/.env`) is only needed when the API is on a
 different origin, which is usually only in production.

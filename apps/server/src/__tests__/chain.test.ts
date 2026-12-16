@@ -75,3 +75,52 @@ describe('generateWithFallback', () => {
     );
   });
 });
+
+describe('head start (hedging)', () => {
+  const hedged = { timeoutMs: 1000, hedgeMs: 40 };
+
+  it('does not ask the next provider when the first answers within its head start', async () => {
+    const a = fakeProvider('a', [{ reply: 'fast', delayMs: 5 }]);
+    const b = fakeProvider('b', [{ reply: 'b' }]);
+    const r = await generateWithFallback([a, b], req, hedged);
+    expect(r.provider.name).toBe('a');
+    expect(await collect(r.stream)).toBe('fast');
+    expect(b.calls).toHaveLength(0);
+  });
+
+  it('also asks the next provider when the first is slow, and uses whichever answers first', async () => {
+    const a = fakeProvider('a', [{ reply: 'slow', delayMs: 400 }]);
+    const b = fakeProvider('b', [{ reply: 'quick' }]);
+    const t0 = Date.now();
+    const r = await generateWithFallback([a, b], req, hedged);
+    expect(r.provider.name).toBe('b');
+    expect(await collect(r.stream)).toBe('quick');
+    expect(Date.now() - t0).toBeLessThan(300);
+    // The slow one was cancelled.
+    expect(a.calls[0]!.signal?.aborted).toBe(true);
+  });
+
+  it('keeps the first provider if it answers before the hedge does', async () => {
+    const a = fakeProvider('a', [{ reply: 'a', delayMs: 60 }]);
+    const b = fakeProvider('b', [{ reply: 'b', delayMs: 300 }]);
+    const r = await generateWithFallback([a, b], req, hedged);
+    expect(r.provider.name).toBe('a');
+    expect(b.calls).toHaveLength(1);
+    expect(b.calls[0]!.signal?.aborted).toBe(true);
+  });
+
+  it('moves on straight away when a provider fails, without waiting for the head start', async () => {
+    const a = fakeProvider('a', [{ error: 500 }]);
+    const b = fakeProvider('b', [{ reply: 'ok' }]);
+    const r = await generateWithFallback([a, b], req, { timeoutMs: 1000, hedgeMs: 5000 });
+    expect(r.provider.name).toBe('b');
+  });
+
+  it('still reports failure when every provider fails', async () => {
+    const a = fakeProvider('a', [{ hang: true }]);
+    const b = fakeProvider('b', [{ error: 500 }]);
+    await expect(
+      generateWithFallback([a, b], req, { timeoutMs: 100, hedgeMs: 20 }),
+    ).rejects.toBeInstanceOf(AllProvidersFailedError);
+  });
+});

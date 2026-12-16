@@ -15,6 +15,7 @@ export interface ServerConfig {
   providerOrder: string[];
   providers: Record<string, ProviderSettings>;
   timeoutMs: number;
+  hedgeMs: number;
   rateLimitPerMinute: number;
   rateLimitPerDay: number;
   maxNodes: number;
@@ -73,6 +74,7 @@ export function loadConfig(env: Env): ServerConfig {
       },
     },
     timeoutMs: int(env.AI_TIMEOUT_MS, 45_000),
+    hedgeMs: int(env.AI_HEDGE_MS, 5_000),
     rateLimitPerMinute: int(env.RATE_LIMIT_PER_MINUTE, 10),
     rateLimitPerDay: int(env.RATE_LIMIT_PER_DAY, 200),
     maxNodes: int(env.MAX_NODES, 300),

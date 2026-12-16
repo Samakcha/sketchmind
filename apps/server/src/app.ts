@@ -207,7 +207,7 @@ export function createApp({ config, providers, getIp, log = console.log }: AppDe
       messages: [{ role: 'user' as const, content: prompt.user(ctx) }],
       signal: c.req.raw.signal,
     };
-    const chainOpts = { timeoutMs: config.timeoutMs, log };
+    const chainOpts = { timeoutMs: config.timeoutMs, hedgeMs: config.hedgeMs, log };
 
     return streamSSE(c, async (stream) => {
       try {
@@ -283,6 +283,7 @@ export function createApp({ config, providers, getIp, log = console.log }: AppDe
       try {
         const { provider, stream: tokens } = await generateWithFallback(providers, req, {
           timeoutMs: config.timeoutMs,
+          hedgeMs: config.hedgeMs,
           log,
         });
         await send(stream, 'meta', { provider: provider.name, model: provider.model });
