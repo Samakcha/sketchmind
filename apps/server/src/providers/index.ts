@@ -30,21 +30,39 @@ export function buildProviders(
       log(`[ai] ${name} skipped: set ${missing.join(' and ')}`);
       continue;
     }
-    if (name === 'gemini') {
-      out.push(new GeminiProvider({ apiKey: s.apiKey, model: s.model, baseUrl: s.baseUrl }));
-    } else {
-      out.push(
-        new OpenAICompatibleProvider({
-          name,
-          apiKey: s.apiKey,
-          model: s.model,
-          baseUrl: s.baseUrl,
-          supportsImages: false,
-          // Ollama's OpenAI endpoint supports json_object; so do Groq and OpenRouter.
-          supportsJsonMode: true,
-          ...(name === 'openrouter' ? { headers: { 'X-Title': APP_NAME } } : {}),
-        }),
-      );
+    // A comma-separated model list adds backups: "gemini-3.8-flash,gemini-3.5-flash-lite"
+    // tries the second model when the first is busy or failing.
+    const models = s.model
+      .split(',')
+      .map((m) => m.trim())
+      .filter(Boolean);
+    for (const model of models) {
+      if (name === 'gemini') {
+        out.push(
+          new GeminiProvider({
+            apiKey: s.apiKey,
+            model,
+            baseUrl: s.baseUrl,
+            ...(s.reasoningEffort ? { reasoningEffort: s.reasoningEffort } : {}),
+          }),
+        );
+      } else {
+        out.push(
+          new OpenAICompatibleProvider({
+            name,
+            apiKey: s.apiKey,
+            model,
+            baseUrl: s.baseUrl,
+            supportsImages: false,
+            // Groq's JSON mode rejects any reply it can't parse ("Failed to validate JSON")
+            // instead of returning it, so for Groq we ask for JSON in the prompt and let
+            // our own tolerant parser and retry handle it.
+            supportsJsonMode: name !== 'groq',
+            ...(s.reasoningEffort ? { reasoningEffort: s.reasoningEffort } : {}),
+            ...(name === 'openrouter' ? { headers: { 'X-Title': APP_NAME } } : {}),
+          }),
+        );
+      }
     }
   }
   return out;

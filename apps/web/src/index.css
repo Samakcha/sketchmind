@@ -59,6 +59,43 @@
   }
 }
 
+/* Typed theme colours, so a change between light and dark chrome can be animated. */
+@property --sm-bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --sm-fg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0f172a;
+}
+@property --sm-muted {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #64748b;
+}
+@property --sm-line {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgb(0 0 0 / 0.1);
+}
+@property --sm-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgb(0 0 0 / 0.05);
+}
+@property --sm-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1e5fd8;
+}
+@property --sm-card {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+
 @layer components {
   /* ── App shell ─────────────────────────────────────────── */
   .sm-app {
@@ -74,6 +111,29 @@
     height: 100%;
     color: var(--sm-fg);
     background: var(--sm-bg);
+  }
+  /* While the board's chrome switches between light and dark, ease every colour. */
+  .sm-app.sm-theming {
+    transition:
+      --sm-bg 0.9s ease,
+      --sm-fg 0.9s ease,
+      --sm-muted 0.9s ease,
+      --sm-line 0.9s ease,
+      --sm-hover 0.9s ease,
+      --sm-accent 0.9s ease,
+      --sm-card 0.9s ease;
+  }
+  .sm-app.sm-theming .sm-header,
+  .sm-app.sm-theming .sm-header *,
+  .sm-app.sm-theming .sm-panel,
+  .sm-app.sm-theming .sm-panel * {
+    transition:
+      color 0.9s ease,
+      background-color 0.9s ease,
+      border-color 0.9s ease,
+      box-shadow 0.9s ease,
+      fill 0.9s ease,
+      stroke 0.9s ease !important;
   }
   .sm-app[data-theme='dark'] {
     --sm-bg: #1c1c1f;
@@ -118,6 +178,7 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
+    transition: opacity 0.3s ease;
     --grid-small: 20px;
     --grid-big: 100px;
     --grid-x: 0px;
@@ -172,6 +233,9 @@
   }
 
   /* ── Pen picker (Excalidraw footer) ──────────────────── */
+  .sm-grid[data-hidden] {
+    opacity: 0;
+  }
   .sm-pens {
     display: flex;
     align-items: center;
@@ -182,6 +246,46 @@
     box-shadow: var(--shadow-island);
     font-size: 12px;
     color: var(--text-primary-color, #1b1b1f);
+  }
+  .sm-gridswitch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 8px;
+    padding: 6px 10px !important;
+    border-radius: 10px;
+    background: var(--island-bg-color, #fff) !important;
+    box-shadow: var(--shadow-island);
+    font-size: 12px;
+    color: var(--text-primary-color, #1b1b1f);
+  }
+  .sm-gridswitch-label {
+    opacity: 0.7;
+  }
+  .sm-switch {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgb(127 127 127 / 0.35);
+    transition: background-color 0.2s;
+  }
+  .sm-switch[data-on] {
+    background: #1e5fd8;
+  }
+  .sm-switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .sm-switch[data-on] .sm-switch-knob {
+    transform: translateX(12px);
   }
   .sm-pens-label {
     padding: 0 6px;
@@ -232,13 +336,20 @@
 
   /* ── AI panel ────────────────────────────────────────── */
   .sm-panel {
-    display: flex;
-    flex-direction: column;
-    width: 360px;
+    position: relative;
     flex-shrink: 0;
+    overflow: hidden;
     border-left: 1px solid var(--sm-line);
     background: var(--sm-bg);
     color: var(--sm-fg);
+  }
+  /* Fixed width inside, so nothing reflows while the panel slides open. */
+  .sm-panel-inner {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
+    flex-direction: column;
+    width: 360px;
   }
   @media (max-width: 768px) {
     .sm-panel {
@@ -247,13 +358,140 @@
       right: 0;
       bottom: 0;
       z-index: 20;
-      width: auto;
+      width: auto !important;
       height: 55%;
       border-left: 0;
       border-top: 1px solid var(--sm-line);
       border-radius: 16px 16px 0 0;
       box-shadow: 0 -8px 30px rgb(0 0 0 / 0.25);
     }
+    .sm-panel-inner {
+      inset: 0;
+      width: auto;
+    }
+  }
+  .sm-tabs {
+    display: flex;
+    gap: 4px;
+    margin: 10px 16px 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--sm-hover);
+  }
+  .sm-tab {
+    position: relative;
+    flex: 1;
+    padding: 5px 0 !important;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--sm-muted);
+    transition: color 0.2s;
+  }
+  .sm-tab[aria-selected='true'] {
+    color: var(--sm-fg);
+  }
+  .sm-tab-pill {
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+    background: var(--sm-card);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.12),
+      0 0 0 1px var(--sm-line);
+  }
+  .sm-tab-dot {
+    position: absolute;
+    top: 1px;
+    right: -9px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--sm-accent);
+  }
+  .sm-starter {
+    width: 100%;
+    padding: 8px 12px !important;
+    border-radius: 10px;
+    border: 1px solid var(--sm-line) !important;
+    font-size: 13px;
+    text-align: left;
+  }
+  .sm-starter:hover {
+    background: var(--sm-hover) !important;
+    border-color: var(--sm-accent) !important;
+  }
+  .sm-bubble {
+    max-width: 85%;
+    padding: 7px 12px;
+    border-radius: 14px 14px 4px 14px;
+    background: var(--sm-accent);
+    color: #fff;
+    font-size: 14px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .sm-answer {
+    font-size: 14px;
+  }
+  .sm-link {
+    font-size: 11px;
+    color: var(--sm-muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .sm-link:hover {
+    color: var(--sm-fg);
+  }
+  .sm-chat-input {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 6px 6px 6px 12px;
+    border-radius: 14px;
+    border: 1px solid var(--sm-line);
+    background: var(--sm-card);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .sm-chat-input:focus-within {
+    border-color: var(--sm-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--sm-accent) 18%, transparent);
+  }
+  .sm-chat-input textarea {
+    flex: 1;
+    min-height: 28px;
+    padding: 4px 0;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  @media (max-width: 768px) {
+    /* 16px stops iOS Safari zooming in when the box is focused. */
+    .sm-chat-input textarea {
+      font-size: 16px;
+    }
+  }
+  .sm-send {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0 !important;
+    border-radius: 10px;
+    background: var(--sm-accent) !important;
+    color: #fff !important;
+  }
+  .sm-send:disabled {
+    opacity: 0.35;
   }
   .sm-action {
     display: flex;
@@ -345,17 +583,65 @@
     border-radius: 4px;
     background: var(--sm-hover);
   }
-  .sm-spinner {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    animation: sm-spin 0.8s linear infinite;
+  /* ── AI "thinking" indicator ───────────────────────── */
+  .sm-thinking {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+    font-size: 13px;
+    color: var(--sm-muted);
   }
-  @keyframes sm-spin {
+  .sm-thinking-morph {
+    flex-shrink: 0;
+    overflow: visible;
+    color: var(--sm-accent);
+  }
+  .sm-thinking-morph path {
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .sm-thinking-text {
+    position: relative;
+    display: inline-flex;
+    overflow: hidden;
+  }
+  .sm-shimmer {
+    display: inline-block;
+    white-space: nowrap;
+    background: linear-gradient(
+      90deg,
+      var(--sm-muted) 0%,
+      var(--sm-muted) 35%,
+      var(--sm-fg) 50%,
+      var(--sm-muted) 65%,
+      var(--sm-muted) 100%
+    );
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: sm-shimmer 2s linear infinite;
+  }
+  @keyframes sm-shimmer {
+    from {
+      background-position: 100% 0;
+    }
     to {
-      transform: rotate(360deg);
+      background-position: -150% 0;
+    }
+  }
+  .sm-thinking-time {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sm-shimmer {
+      animation: none;
     }
   }
 
@@ -453,12 +739,23 @@
     border-radius: 7px;
     font-size: 13px !important;
   }
+  .sm-segment button {
+    position: relative;
+  }
   .sm-segment button[data-active='true'] {
-    background: var(--sm-bg) !important;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
     font-weight: 600;
   }
+  /* The white pill slides from one option to the other. */
+  .sm-seg-pill {
+    position: absolute;
+    inset: 0;
+    border-radius: 7px;
+    background: var(--sm-bg);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+  }
+
   .sm-seg-swatch {
+    position: relative;
     width: 14px;
     height: 14px;
     border-radius: 4px;
@@ -517,36 +814,209 @@
     opacity: 0.85;
   }
 
+  /* ── Top-bar quick summary ───────────────────────────── */
+  .sm-header {
+    position: relative;
+  }
+  /* Centred in the bar, out of the flex flow so the sides don't move it. */
+  .sm-qs {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 55;
+    transform: translate(-50%, -50%);
+  }
+  .sm-qs-ghost {
+    visibility: hidden;
+  }
+  /* A zero-width point at the button's centre; the card grows out evenly to both sides. */
+  .sm-qs-anchor {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 0;
+    display: flex;
+    justify-content: center;
+  }
+  .sm-qs-morph {
+    flex-shrink: 0;
+    overflow: hidden;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--sm-fg);
+    transition:
+      background-color 0.2s,
+      border-color 0.2s,
+      box-shadow 0.25s;
+  }
+  .sm-qs-morph[data-open] {
+    margin-top: -6px;
+    padding: 6px;
+    border-color: var(--sm-line);
+    background: var(--sm-bg);
+    box-shadow:
+      0 18px 48px rgb(0 0 0 / 0.22),
+      0 2px 6px rgb(0 0 0 / 0.08);
+  }
+  .sm-qs-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sm-qs-morph[data-open] .sm-qs-trigger {
+    flex: 1;
+    justify-content: flex-start;
+    font-weight: 600;
+  }
+  .sm-qs-tochat {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    padding: 0 !important;
+    border-radius: 9px;
+    color: var(--sm-accent) !important;
+    background: color-mix(in srgb, var(--sm-accent) 12%, transparent) !important;
+  }
+  .sm-qs-tochat:hover {
+    background: color-mix(in srgb, var(--sm-accent) 22%, transparent) !important;
+  }
+  /* A small label that appears under an icon button on hover. */
+  .sm-tip {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 80;
+    pointer-events: none;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--sm-fg);
+    color: var(--sm-bg);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(-2px);
+    transition:
+      opacity 0.15s,
+      transform 0.15s;
+  }
+  .sm-qs-tochat:hover .sm-tip,
+  .sm-qs-tochat:focus-visible .sm-tip {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0.25s;
+  }
+  .sm-qs-scope {
+    font-weight: 400;
+    color: var(--sm-muted);
+  }
+  .sm-qs-body {
+    width: 380px;
+    max-width: calc(100vw - 24px);
+    max-height: min(70vh, 520px);
+    overflow-y: auto;
+    padding: 6px 8px 8px;
+    font-size: 14px;
+  }
+  @media (max-width: 768px) {
+    .sm-qs {
+      display: none;
+    }
+  }
+  .sm-qs-more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 9px 12px !important;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--sm-accent) 12%, transparent) !important;
+    color: var(--sm-accent) !important;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .sm-qs-more:hover {
+    background: color-mix(in srgb, var(--sm-accent) 20%, transparent) !important;
+  }
+
   /* ── Top-bar menu ────────────────────────────────────── */
   .sm-menu {
     position: relative;
   }
-  .sm-menu-list {
+  .sm-menu-ghost {
+    visibility: hidden;
+  }
+  .sm-menu-morph {
     position: absolute;
-    top: calc(100% + 6px);
+    top: 0;
     left: 0;
     z-index: 60;
-    min-width: 200px;
-    padding: 6px;
-    border-radius: 12px;
-    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.1));
-    background: var(--sm-bg, #fff);
+    overflow: hidden;
+    border: 1px solid transparent;
+    background: transparent;
     color: var(--sm-fg, #0f172a);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+    transition:
+      background-color 0.2s,
+      border-color 0.2s,
+      box-shadow 0.25s;
+  }
+  .sm-menu-morph[data-open] {
+    margin: -6px 0 0 -6px;
+    padding: 6px;
+    border-color: var(--sm-line, rgb(0 0 0 / 0.1));
+    background: var(--sm-bg, #fff);
+    box-shadow:
+      0 18px 48px rgb(0 0 0 / 0.22),
+      0 2px 6px rgb(0 0 0 / 0.08);
+  }
+  .sm-menu-morph[data-open] .sm-menu-trigger {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .sm-menu-list {
+    width: 264px;
+    max-width: calc(100vw - 24px);
+    padding-top: 6px;
   }
   .sm-menu-item {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 12px;
     width: 100%;
-    padding: 7px 10px !important;
-    border-radius: 7px;
+    padding: 8px 10px !important;
+    border-radius: 10px;
     text-align: left;
-    font-size: 13px !important;
+    font-size: 14px !important;
+    font-weight: 500;
   }
   .sm-menu-item:hover {
     background: var(--sm-hover, rgb(0 0 0 / 0.05)) !important;
   }
   .sm-menu-item[data-danger] {
     color: #dc2626;
+  }
+  .sm-menu-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--sm-hover, rgb(0 0 0 / 0.05));
+  }
+  .sm-menu-hint {
+    display: block;
+    margin-top: 1px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--sm-muted, #64748b);
+  }
+  .sm-menu-item[data-danger] .sm-menu-hint {
+    color: inherit;
+    opacity: 0.7;
   }
   .sm-menu-sep {
     margin: 6px 4px;
@@ -892,4 +1362,10 @@ html.sm-grabbing * {
 }
 .sm-board:not([data-centred]) > :not(.sm-corner) {
   opacity: 0;
+}
+
+/* Selection outlines and handles. Excalidraw's default violet nearly vanishes on our
+   boards, so both use a bright yellow that stands apart from every pen colour. */
+.sm-board .excalidraw {
+  --color-selection: #ffee00;
 }

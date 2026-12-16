@@ -7,7 +7,13 @@ import { OpenAICompatibleProvider } from './openaiCompatible';
  * which works across all Gemini models.
  */
 export class GeminiProvider extends OpenAICompatibleProvider {
-  constructor(opts: { apiKey: string; model: string; baseUrl: string; fetchImpl?: typeof fetch }) {
+  constructor(opts: {
+    apiKey: string;
+    model: string;
+    baseUrl: string;
+    reasoningEffort?: string;
+    fetchImpl?: typeof fetch;
+  }) {
     super({ ...opts, name: 'gemini', supportsImages: true, supportsJsonMode: false });
   }
 }

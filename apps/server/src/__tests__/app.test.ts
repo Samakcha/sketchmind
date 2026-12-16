@@ -46,6 +46,15 @@ async function events(res: Response) {
 }
 
 describe('POST /api/ai', () => {
+  it('runs the quick summary (brief) with its own prompt', async () => {
+    const { call, provider } = setup([{ reply: '- A login flow.' }]);
+    const res = await call({ action: 'brief', graph });
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(provider.calls[0]!.system).toContain('QUICK SUMMARY');
+    expect(provider.calls[0]!.system).toContain('Never more than 6');
+  });
+
   it('streams a summary with the provider name', async () => {
     const { call } = setup();
     const res = await call({ action: 'summarize', graph });

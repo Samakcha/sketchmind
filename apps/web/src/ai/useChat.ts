@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CHAT_LIMITS,
+  type BoardGraph,
+  type ChatMessage,
+  type PresetMode,
+} from '@sketchmind/shared';
+import { loadChat, newBoardId, saveChat, type StoredChatMessage } from '../boards/db';
+import { AIRequestError, streamChat } from './client';
+
+export interface ChatTurn extends StoredChatMessage {
+  status?: 'loading' | 'streaming';
+  error?: { code: string; message: string; retryAfterSeconds?: number };
+}
+
+/** Longest question the input box accepts. */
+export const MAX_QUESTION_CHARS = 4000;
+
+export const scopeLabelOf = (graph: BoardGraph) => {
+  const n = graph.nodes.length;
+  return graph.wholeBoard ? 'Whole board' : `${n} item${n === 1 ? '' : 's'}`;
+};
+
+/**
+ * Turn the saved conversation into what the server expects: no empty or failed turns,
+ * roles alternating (back-to-back turns of one role are joined), within the size limits.
+ */
+export function toHistory(turns: StoredChatMessage[]): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  for (const t of turns) {
+    const content = t.content.trim();
+    if (!content) continue;
+    const last = out[out.length - 1];
+    if (last && last.role === t.role) last.content = `${last.content}\n\n${content}`;
+    else out.push({ role: t.role, content });
+  }
+  for (const m of out) {
+    if (m.content.length > CHAT_LIMITS.maxMessageChars)
+      m.content = m.content.slice(-CHAT_LIMITS.maxMessageChars);
+  }
+  const kept = out.slice(-CHAT_LIMITS.maxMessages);
+  while (kept.length > 1 && kept[0]!.role !== 'user') kept.shift();
+  return kept;
+}
+
+/** What gets saved: everything except failed answers that never got any text. */
+const forStorage = (turns: ChatTurn[]): StoredChatMessage[] =>
+  turns
+    .filter((t) => t.role === 'user' || t.content.trim())
+    .map(({ status: _s, error: _e, ...t }) => t);
+
+/** The assistant conversation for one board, kept in IndexedDB with the board. */
+export function useChat(boardId: string) {
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const turnsRef = useRef<ChatTurn[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const commit = useCallback(
+    (next: ChatTurn[] | ((t: ChatTurn[]) => ChatTurn[]), persist = false) => {
+      const value = typeof next === 'function' ? next(turnsRef.current) : next;
+      turnsRef.current = value;
+      setTurns(value);
+      if (persist) void saveChat(boardId, forStorage(value));
+    },
+    [boardId],
+  );
+
+  useEffect(() => {
+    let live = true;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    turnsRef.current = [];
+    setTurns([]);
+    setLoaded(false);
+    void loadChat(boardId)
+      .catch(() => [])
+      .then((messages) => {
+        if (!live) return;
+        turnsRef.current = messages;
+        setTurns(messages);
+        setLoaded(true);
+      });
+    return () => {
+      live = false;
+      abortRef.current?.abort();
+    };
+  }, [boardId]);
+
+  const send = useCallback(
+    async (question: string, graph: BoardGraph, mode: PresetMode, boardName?: string) => {
+      const text = question.trim().slice(0, MAX_QUESTION_CHARS);
+      if (!text) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      const now = Date.now();
+      const scopeLabel = scopeLabelOf(graph);
+      const labels = Object.fromEntries(graph.nodes.map((n) => [n.shortId, n.label]));
+      const user: ChatTurn = {
+        id: newBoardId(),
+        role: 'user',
+        content: text,
+        createdAt: now,
+        scopeLabel,
+      };
+      const answerId = newBoardId();
+      const answer: ChatTurn = {
+        id: answerId,
+        role: 'assistant',
+        content: '',
+        createdAt: now,
+        scopeLabel,
+        refs: graph.refs,
+        labels,
+        status: 'loading',
+      };
+      const history = toHistory([...turnsRef.current, user]);
+      commit((t) => [...t, user, answer], true);
+
+      const patch = (
+        p: Partial<ChatTurn> | ((t: ChatTurn) => Partial<ChatTurn>),
+        persist = false,
+      ) =>
+        commit(
+          (all) =>
+            all.map((t) =>
+              t.id === answerId ? { ...t, ...(typeof p === 'function' ? p(t) : p) } : t,
+            ),
+          persist,
+        );
+
+      try {
+        await streamChat(
+          { mode, graph, messages: history, ...(boardName ? { boardName } : {}) },
+          {
+            onMeta: (m) => patch({ provider: m.provider, ...(m.model ? { model: m.model } : {}) }),
+            onDelta: (d) => {
+              if (abortRef.current === controller)
+                patch((t) => ({ status: 'streaming', content: t.content + d }));
+            },
+          },
+          controller.signal,
+        );
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          patch({ status: undefined }, true);
+        }
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        abortRef.current = null;
+        const error =
+          e instanceof AIRequestError
+            ? {
+                code: e.code,
+                message: e.message,
+                ...(e.retryAfterSeconds !== undefined
+                  ? { retryAfterSeconds: e.retryAfterSeconds }
+                  : {}),
+              }
+            : { code: 'unknown', message: 'Something went wrong. Try again.' };
+        patch((t) => ({ status: undefined, error, partial: !!t.content }), true);
+      }
+    },
+    [commit],
+  );
+
+  /** Stop the answer being written; keep whatever arrived. */
+  const cancel = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    commit(
+      (all) =>
+        all
+          .filter((t) => !(t.status && !t.content))
+          .map((t) => (t.status ? { ...t, status: undefined, partial: true } : t)),
+      true,
+    );
+  }, [commit]);
+
+  const clear = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    commit([], true);
+  }, [commit]);
+
+  const busy = turns.some((t) => t.status);
+  return { turns, loaded, busy, send, cancel, clear };
+}

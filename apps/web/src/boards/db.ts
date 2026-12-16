@@ -24,12 +24,38 @@ export type BoardSummary = Pick<Board, 'id' | 'name' | 'theme' | 'createdAt' | '
   elementCount: number;
 };
 
+/** One turn of the assistant chat, as saved with its board. */
+export interface StoredChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: number;
+  /** What the question was about, e.g. "Whole board" or "3 items". */
+  scopeLabel?: string;
+  /** Assistant turns: short id → element id, so [n3] links still find their shape later. */
+  refs?: Record<string, string>;
+  /** Assistant turns: short id → label, for the link tooltips. */
+  labels?: Record<string, string>;
+  provider?: string;
+  model?: string;
+  /** The answer was stopped or failed part way. */
+  partial?: boolean;
+}
+
+export interface BoardChat {
+  boardId: string;
+  messages: StoredChatMessage[];
+  updatedAt: number;
+}
+
 class SketchmindDB extends Dexie {
   boards!: EntityTable<Board, 'id'>;
+  chats!: EntityTable<BoardChat, 'boardId'>;
 
   constructor() {
     super('sketchmind');
     this.version(1).stores({ boards: '&id, updatedAt' });
+    this.version(2).stores({ boards: '&id, updatedAt', chats: '&boardId' });
   }
 }
 
@@ -77,7 +103,18 @@ export async function createBoard(
 export const renameBoard = (id: string, name: string) =>
   db.boards.update(id, { name: name.trim() || 'Untitled board', updatedAt: Date.now() });
 
-export const deleteBoard = (id: string) => db.boards.delete(id);
+export const deleteBoard = (id: string) =>
+  db.transaction('rw', db.boards, db.chats, async () => {
+    await db.boards.delete(id);
+    await db.chats.delete(id);
+  });
+
+export const loadChat = async (boardId: string) => (await db.chats.get(boardId))?.messages ?? [];
+
+export const saveChat = (boardId: string, messages: StoredChatMessage[]) =>
+  messages.length
+    ? db.chats.put({ boardId, messages, updatedAt: Date.now() })
+    : db.chats.delete(boardId);
 
 export const setBoardTheme = (id: string, theme: BoardTheme) => db.boards.update(id, { theme });
 

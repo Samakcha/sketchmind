@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NODE_KINDS } from '../graph/types';
 
-export const AI_ACTIONS = ['summarize', 'explain', 'find_gaps'] as const;
+export const AI_ACTIONS = ['summarize', 'explain', 'find_gaps', 'brief'] as const;
 export type AIAction = (typeof AI_ACTIONS)[number];
 
 export const PRESET_MODES = ['general', 'student', 'developer', 'product'] as const;
@@ -79,6 +79,28 @@ export const AIRequestSchema = z.object({
 });
 export type AIRequest = z.input<typeof AIRequestSchema>;
 
+/** Limits for the assistant chat. The server trims older turns to fit its own budget. */
+export const CHAT_LIMITS = { maxMessages: 40, maxMessageChars: 8000, maxBoardName: 120 } as const;
+
+export const ChatMessageSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().min(1).max(CHAT_LIMITS.maxMessageChars),
+});
+export type ChatMessage = z.infer<typeof ChatMessageSchema>;
+
+export const ChatRequestSchema = z.object({
+  mode: z.enum(PRESET_MODES).default('general'),
+  graph: BoardGraphSchema,
+  /** Conversation so far, oldest first; the last one is the user's new question. */
+  messages: z
+    .array(ChatMessageSchema)
+    .min(1)
+    .max(CHAT_LIMITS.maxMessages)
+    .refine((m) => m[m.length - 1]?.role === 'user', 'The last message must be from the user.'),
+  boardName: z.string().max(CHAT_LIMITS.maxBoardName).optional(),
+});
+export type ChatRequest = z.input<typeof ChatRequestSchema>;
+
 /**
  * Events the server streams back (Server-Sent Events over a POST response).
  * `event:` is the key below, `data:` is the JSON payload.
@@ -126,4 +148,22 @@ export function parseFindGaps(
     return { ok: false, error: `JSON does not match the schema: ${msg}` };
   }
   return { ok: true, value: parsed.data };
+}
+
+/** Last line the model writes in a brief when the board holds more than 6 bullets can cover. */
+export const BRIEF_MORE_MARKER = 'MORE';
+
+/**
+ * Split a (possibly still streaming) brief into the bullets to show and whether the
+ * model said there's more. A half-written marker on the last line is hidden too.
+ */
+export function parseBrief(raw: string): { text: string; more: boolean } {
+  const lines = raw.replace(/\s+$/, '').split('\n');
+  let more = false;
+  const last = lines[lines.length - 1]?.trim() ?? '';
+  if (last && BRIEF_MORE_MARKER.startsWith(last.replace(/[*_`.]/g, ''))) {
+    more = last.replace(/[*_`.]/g, '') === BRIEF_MORE_MARKER;
+    lines.pop();
+  }
+  return { text: lines.join('\n').trimEnd(), more };
 }

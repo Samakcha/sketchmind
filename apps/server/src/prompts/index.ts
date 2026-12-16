@@ -1,4 +1,5 @@
 import type { AIAction } from '@sketchmind/shared';
+import { briefPrompt } from './brief';
 import { explainPrompt } from './explain';
 import { findGapsPrompt } from './findGaps';
 import { summarizePrompt } from './summarize';
@@ -10,4 +11,5 @@ export const PROMPTS: Record<AIAction, PromptDefinition> = {
   summarize: summarizePrompt,
   explain: explainPrompt,
   find_gaps: findGapsPrompt,
+  brief: briefPrompt,
 };

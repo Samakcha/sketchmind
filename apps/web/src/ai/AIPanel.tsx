@@ -1,8 +1,12 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import type { AIAction, BoardGraph, Issue, PresetMode } from '@sketchmind/shared';
-import { ACTION_LABELS, type AIRun } from './useAI';
+import { useEffect, useState } from 'react';
+import type { AIAction, Issue, PresetMode } from '@sketchmind/shared';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE } from '../ui/motion';
+import { ChatView } from './ChatView';
+import { AnswerMarkdown, ErrorBox } from './Markdown';
+import { Thinking, THINKING_PHRASES } from './Thinking';
+import { ACTION_LABELS, PANEL_ACTIONS, type AIRun } from './useAI';
+import type { ChatTurn } from './useChat';
 
 export interface SelectionInfo {
   /** Selected items, not counting labels inside shapes. 0 = whole board. */
@@ -20,10 +24,44 @@ interface Props {
   showProvider: boolean;
   onAction: (action: AIAction) => void;
   onCancel: () => void;
-  onFocus: (graph: BoardGraph, shortIds: string[]) => void;
+  onFocus: (refs: Record<string, string>, shortIds: string[]) => void;
   onInsert: (text: string) => void;
   onOpenSettings: () => void;
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
+  chat: {
+    turns: ChatTurn[];
+    loaded: boolean;
+    busy: boolean;
+    cancel: () => void;
+    clear: () => void;
+  };
+  onAsk: (question: string) => void;
 }
+
+export type PanelTab = 'actions' | 'chat';
+
+const PANEL_WIDTH = 360;
+
+/** On phones the panel is a bottom sheet that slides up; on wider screens it slides in from the side. */
+function useIsSheet() {
+  const query = '(max-width: 768px)';
+  const [sheet, setSheet] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setSheet(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return sheet;
+}
+
+const TABS: { id: PanelTab; label: string }[] = [
+  { id: 'actions', label: 'Actions' },
+  { id: 'chat', label: 'Chat' },
+];
 
 const MODE_LABEL: Record<PresetMode, string> = {
   general: 'General',
@@ -36,6 +74,7 @@ const ACTION_HINT: Record<AIAction, string> = {
   summarize: 'TL;DR plus a few bullets',
   explain: 'Walk through the arrows step by step',
   find_gaps: 'Missing branches, dead ends, loose arrows',
+  brief: 'A few bullets',
 };
 
 const SEVERITY_DOT: Record<Issue['severity'], string> = {
@@ -54,7 +93,7 @@ function issuesToMarkdown(run: AIRun): string {
 }
 
 export function AIPanel(props: Props) {
-  const { open, onClose, selection, run, mode, showProvider } = props;
+  const { open, onClose, selection, run, mode, showProvider, tab, chat } = props;
   const [copied, setCopied] = useState(false);
   const busy = run?.status === 'loading' || run?.status === 'streaming';
   const scopeText =
@@ -79,85 +118,150 @@ export function AIPanel(props: Props) {
     }
   };
 
-  if (!open) return null;
+  const sheet = useIsSheet();
+  const motionProps = sheet
+    ? { initial: { y: '100%' }, animate: { y: 0 }, exit: { y: '100%' } }
+    : { initial: { width: 0 }, animate: { width: PANEL_WIDTH }, exit: { width: 0 } };
 
   return (
-    <aside className="sm-panel" aria-label="AI panel">
-      <header className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3 dark:border-white/10">
-        <div className="flex items-center gap-2">
-          <span className="text-lg">✨</span>
-          <h2 className="text-[15px] font-semibold">AI</h2>
-          <button
-            type="button"
-            onClick={props.onOpenSettings}
-            className="sm-chip"
-            title="Change what you're using Sketchmind for"
-          >
-            {MODE_LABEL[mode]}
-          </button>
-        </div>
-        <button
-          type="button"
-          className="sm-icon-btn"
-          onClick={onClose}
-          aria-label="Close AI panel"
-          title="Close"
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.aside
+          key="panel"
+          className="sm-panel"
+          aria-label="AI panel"
+          {...motionProps}
+          transition={{ duration: sheet ? 0.4 : 0.45, ease: EASE }}
         >
-          ✕
-        </button>
-      </header>
-
-      <div className="flex-1 overflow-y-auto px-4 py-3">
-        {!selection.boardHasContent ? (
-          <EmptyState />
-        ) : (
-          <>
-            <div className="mb-3 flex items-center gap-2 text-[13px]">
-              <span
-                className={`inline-block h-2 w-2 rounded-full ${selection.count ? 'bg-sky-500' : 'bg-slate-400'}`}
-              />
-              <span className="font-medium">{scopeText}</span>
-              {selection.count === 0 && (
-                <span className="text-slate-500 dark:text-slate-400">· select shapes to focus</span>
-              )}
-            </div>
-
-            <div className="grid gap-2">
-              {(Object.keys(ACTION_LABELS) as AIAction[]).map((a) => (
+          <div className="sm-panel-inner">
+            <header className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3 dark:border-white/10">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">✨</span>
+                <h2 className="text-[15px] font-semibold">AI</h2>
                 <button
-                  key={a}
                   type="button"
-                  className="sm-action"
-                  disabled={busy}
-                  onClick={() => props.onAction(a)}
+                  onClick={props.onOpenSettings}
+                  className="sm-chip"
+                  title="Change what you're using Sketchmind for"
                 >
-                  <span className="font-medium">
-                    {ACTION_LABELS[a]}
-                    {selection.count === 0 && a === 'summarize' ? ' whole board' : ''}
-                  </span>
-                  <span className="text-[12px] text-slate-500 dark:text-slate-400">
-                    {ACTION_HINT[a]}
+                  {MODE_LABEL[mode]}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="sm-icon-btn"
+                onClick={onClose}
+                aria-label="Close AI panel"
+                title="Close"
+              >
+                ✕
+              </button>
+            </header>
+
+            <div className="sm-tabs" role="tablist" aria-label="AI panel sections">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  className="sm-tab"
+                  onClick={() => props.onTab(t.id)}
+                >
+                  {tab === t.id && (
+                    <motion.span
+                      layoutId="sm-tab-pill"
+                      className="sm-tab-pill"
+                      transition={{ duration: 0.3, ease: EASE }}
+                    />
+                  )}
+                  <span className="relative">
+                    {t.label}
+                    {t.id === 'chat' && chat.busy && tab !== 'chat' && (
+                      <span className="sm-tab-dot" />
+                    )}
                   </span>
                 </button>
               ))}
             </div>
 
-            {run && <RunView {...props} run={run} busy={busy} showProvider={showProvider} />}
+            {tab === 'chat' ? (
+              <ChatView
+                turns={chat.turns}
+                loaded={chat.loaded}
+                busy={chat.busy}
+                selectionCount={selection.count}
+                showProvider={showProvider}
+                onSend={props.onAsk}
+                onCancel={chat.cancel}
+                onClear={chat.clear}
+                onFocus={props.onFocus}
+                onInsert={props.onInsert}
+              />
+            ) : (
+              <div className="flex-1 overflow-y-auto px-4 py-3">
+                {!selection.boardHasContent ? (
+                  <EmptyState />
+                ) : (
+                  <>
+                    <div className="mb-3 flex items-center gap-2 text-[13px]">
+                      <span
+                        className={`inline-block h-2 w-2 rounded-full ${selection.count ? 'bg-sky-500' : 'bg-slate-400'}`}
+                      />
+                      <span className="font-medium">{scopeText}</span>
+                      {selection.count === 0 && (
+                        <span className="text-slate-500 dark:text-slate-400">
+                          · select shapes to focus
+                        </span>
+                      )}
+                    </div>
 
-            {canUseOutput && (
-              <div className="mt-3 flex gap-2">
-                <button type="button" className="sm-btn" onClick={copy}>
-                  {copied ? 'Copied ✓' : 'Copy'}
-                </button>
-                <button type="button" className="sm-btn" onClick={() => props.onInsert(output)}>
-                  Insert on board
-                </button>
+                    <div className="grid gap-2">
+                      {PANEL_ACTIONS.map((a) => (
+                        <button
+                          key={a}
+                          type="button"
+                          className="sm-action"
+                          disabled={busy}
+                          onClick={() => props.onAction(a)}
+                        >
+                          <span className="font-medium">
+                            {ACTION_LABELS[a]}
+                            {selection.count === 0 && a === 'summarize' ? ' whole board' : ''}
+                          </span>
+                          <span className="text-[12px] text-slate-500 dark:text-slate-400">
+                            {ACTION_HINT[a]}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {run && (
+                      <RunView {...props} run={run} busy={busy} showProvider={showProvider} />
+                    )}
+
+                    {canUseOutput && (
+                      <div className="mt-3 flex gap-2">
+                        <button type="button" className="sm-btn" onClick={copy}>
+                          {copied ? 'Copied ✓' : 'Copy'}
+                        </button>
+                        <button
+                          type="button"
+                          className="sm-btn"
+                          onClick={() => props.onInsert(output)}
+                        >
+                          Insert on board
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
-          </>
-        )}
-      </div>
-    </aside>
+          </div>
+        </motion.aside>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -194,21 +298,24 @@ function RunView({
       </div>
 
       {run.action === 'find_gaps' ? (
-        <IssueList run={run} onFocus={(ids) => onFocus(run.graph, ids)} />
+        <IssueList run={run} onFocus={(ids) => onFocus(run.graph.refs, ids)} />
       ) : (
         run.text && (
           <AnswerMarkdown
             text={run.text}
-            graph={run.graph}
-            onFocus={(ids) => onFocus(run.graph, ids)}
+            labelOf={(id) => run.graph.nodes.find((n) => n.shortId === id)?.label}
+            onFocus={(ids) => onFocus(run.graph.refs, ids)}
           />
         )
       )}
 
       {busy && (
-        <div className="mt-2 flex items-center gap-2 text-[13px] text-slate-500 dark:text-slate-400">
-          <span className="sm-spinner" aria-hidden />
-          {run.statusMessage ?? (run.status === 'loading' ? 'Thinking…' : 'Writing…')}
+        <div className="mt-2">
+          <Thinking
+            phrases={THINKING_PHRASES[run.action]}
+            status={run.statusMessage}
+            writing={run.status === 'streaming'}
+          />
         </div>
       )}
 
@@ -222,23 +329,6 @@ function RunView({
         </p>
       )}
     </section>
-  );
-}
-
-function ErrorBox({ error }: { error: NonNullable<AIRun['error']> }) {
-  const rate = error.code === 'rate_limited';
-  return (
-    <div
-      role="alert"
-      className={`mt-3 rounded-lg px-3 py-2 text-[13px] ${
-        rate
-          ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'
-          : 'bg-red-100 text-red-900 dark:bg-red-500/15 dark:text-red-200'
-      }`}
-    >
-      <p className="font-medium">{rate ? '⏳ Rate limit reached' : 'Something went wrong'}</p>
-      <p className="mt-0.5">{error.message}</p>
-    </div>
   );
 }
 
@@ -281,51 +371,5 @@ function IssueList({ run, onFocus }: { run: AIRun; onFocus: (ids: string[]) => v
       </ul>
       {run.overall && <p className="mt-3 text-[13px] italic">{run.overall}</p>}
     </>
-  );
-}
-
-/** Markdown where [n3]-style refs become chips that select the node on the canvas. */
-function AnswerMarkdown({
-  text,
-  graph,
-  onFocus,
-}: {
-  text: string;
-  graph: BoardGraph;
-  onFocus: (ids: string[]) => void;
-}) {
-  const md = useMemo(() => text.replace(/\[((?:n|a|g)\d+)\](?!\()/g, '[$1](#ref-$1)'), [text]);
-  const labelOf = (id: string) => graph.nodes.find((n) => n.shortId === id)?.label;
-  return (
-    <div className="sm-markdown">
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ href, children }: { href?: string; children?: ReactNode }) => {
-            if (href?.startsWith('#ref-')) {
-              const id = href.slice(5);
-              const label = labelOf(id);
-              return (
-                <button
-                  type="button"
-                  className="sm-ref"
-                  onClick={() => onFocus([id])}
-                  title={label ? `Show “${label}” on the board` : 'Show on the board'}
-                >
-                  {id}
-                </button>
-              );
-            }
-            return (
-              <a href={href} target="_blank" rel="noreferrer">
-                {children}
-              </a>
-            );
-          },
-        }}
-      >
-        {md}
-      </Markdown>
-    </div>
   );
 }

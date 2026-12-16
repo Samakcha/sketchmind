@@ -9,6 +9,11 @@ export interface OpenAICompatibleOptions {
   supportsImages?: boolean;
   /** Whether the endpoint accepts `response_format: { type: "json_object" }`. */
   supportsJsonMode?: boolean;
+  /**
+   * Sent as `reasoning_effort` for models that think before answering (Gemini).
+   * Lower effort means the first words arrive sooner. Dropped automatically if the API rejects it.
+   */
+  reasoningEffort?: string;
   headers?: Record<string, string>;
   fetchImpl?: typeof fetch;
 }
@@ -54,26 +59,41 @@ export class OpenAICompatibleProvider implements AIProvider {
 
     const body: Record<string, unknown> = { model, messages, stream: true, temperature: 0.3 };
     if (req.jsonMode && supportsJsonMode) body.response_format = { type: 'json_object' };
+    if (this.opts.reasoningEffort) body.reasoning_effort = this.opts.reasoningEffort;
 
-    let res: Response;
-    try {
-      res = await doFetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${apiKey}`,
-          ...headers,
-        },
-        body: JSON.stringify(body),
-        ...(req.signal ? { signal: req.signal } : {}),
-      });
-    } catch (e) {
-      throw new ProviderError(`Network error: ${(e as Error).message}`, this.name);
+    const post = async () => {
+      try {
+        return await doFetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${apiKey}`,
+            ...headers,
+          },
+          body: JSON.stringify(body),
+          ...(req.signal ? { signal: req.signal } : {}),
+        });
+      } catch (e) {
+        throw new ProviderError(`Network error: ${(e as Error).message}`, this.name);
+      }
+    };
+
+    let res = await post();
+    // Some models don't accept the reasoning setting; ask once more without it.
+    if (res.status === 400 && 'reasoning_effort' in body) {
+      const detail = await res
+        .clone()
+        .text()
+        .catch(() => '');
+      if (/reasoning|thinking/i.test(detail)) {
+        delete body.reasoning_effort;
+        res = await post();
+      }
     }
 
     if (!res.ok || !res.body) {
       const retryAfter = Number.parseInt(res.headers.get('retry-after') ?? '', 10);
-      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 300);
       throw new ProviderError(
         `HTTP ${res.status}${detail ? `: ${detail}` : ''}`,
         this.name,

@@ -1,4 +1,4 @@
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   useCallback,
   useEffect,
@@ -25,9 +25,10 @@ import type {
   ExcalidrawInitialDataState,
   NormalizedZoomValue,
 } from '@excalidraw/excalidraw/types';
-import type { AIAction, BoardGraph } from '@sketchmind/shared';
+import type { AIAction } from '@sketchmind/shared';
 import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
 import { useAI } from '../ai/useAI';
+import { useChat } from '../ai/useChat';
 import { BoardsModal } from '../boards/BoardList';
 import {
   createBoard,
@@ -40,12 +41,20 @@ import {
 import { setPrefs, usePrefs } from '../prefs';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { keepOnTheme, snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
-import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
+import {
+  captureGraph,
+  captureWholeBoard,
+  focusShortIds,
+  insertNote,
+  type ExcalidrawAPI,
+} from './canvasOps';
+import { QuickSummary } from './QuickSummary';
 import { EditableTitle } from './EditableTitle';
 import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from './flip';
 import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
 import { PenPicker } from './PenPicker';
-import { LibraryIcon, RecenterButton } from './RecenterButton';
+import { GridSwitch } from './GridSwitch';
+import { RecenterButton } from './RecenterButton';
 import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
 import { TitleBlock } from './TitleBlock';
 
@@ -70,7 +79,7 @@ interface FabPos {
 /** How long a full page turn takes, in ms. */
 const TURN_MS = 1800;
 /** How long the top bar and side panel take to ease into the new colours. */
-const CHROME_FADE_MS = 600;
+const CHROME_FADE_MS = 900;
 /** How far across the board (corner to corner) the page must be pulled before it turns. */
 const PULL_COMMIT = 0.55;
 const GRID = 20; // scene px per small square; every 5th line is stronger
@@ -104,6 +113,9 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [boardsOpen, setBoardsOpen] = useState(false);
   const ai = useAI();
+  // The top bar's quick summary runs separately from the panel's actions.
+  const brief = useAI();
+  const chat = useChat(board.id);
 
   const spec = THEMES[theme];
   const themeRef = useRef(theme);
@@ -136,10 +148,17 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
 
   useEffect(() => {
     paintViewport(viewRef.current);
-    const onResize = () => paintViewport(viewRef.current);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
   }, [paintViewport, theme, ai.run, prefs.panelOpen]);
+
+  // Repaint the grid and rulers whenever the board changes size: window resizes,
+  // and every frame while the AI panel slides open or shut.
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => paintViewport(viewRef.current));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [paintViewport]);
 
   // ── Autosave ─────────────────────────────────────────────────────────────
   const sceneVersion = useRef(-1);
@@ -490,8 +509,39 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     [api, ai, prefs.mode],
   );
 
+  const ask = useCallback(
+    (question: string) => {
+      if (!api) return;
+      void chat.send(question, captureGraph(api), prefs.mode, name);
+    },
+    [api, chat, prefs.mode, name],
+  );
+
+  // Reopening the summary on an unchanged board shows the last one instead of asking again.
+  const lastBrief = useRef('');
+  const runBrief = useCallback(() => {
+    if (!api) return;
+    const graph = captureWholeBoard(api);
+    const key = `${prefs.mode}:${JSON.stringify(graph)}`;
+    const reusable = brief.run && brief.run.status !== 'error';
+    if (reusable && key === lastBrief.current) return;
+    lastBrief.current = key;
+    void brief.start('brief', graph, prefs.mode);
+  }, [api, brief, prefs.mode]);
+
+  const summarizeInChat = useCallback(() => {
+    if (!api) return;
+    setPrefs({ panelOpen: true, panelTab: 'chat' });
+    void chat.send(
+      'Summarize this whole board in detail, section by section.',
+      captureWholeBoard(api),
+      prefs.mode,
+      name,
+    );
+  }, [api, chat, prefs.mode, name]);
+
   const focus = useCallback(
-    (graph: BoardGraph, ids: string[]) => api && focusShortIds(api, graph, ids),
+    (refs: Record<string, string>, ids: string[]) => api && focusShortIds(api, refs, ids),
     [api],
   );
   const insert = useCallback(
@@ -565,15 +615,46 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   }, [api]);
   const menuItems: (MenuItem | null)[] = [
-    { label: 'All boards', onSelect: () => setBoardsOpen(true) },
-    { label: 'Settings', onSelect: () => setSettingsOpen(true) },
+    {
+      label: 'All boards',
+      hint: 'Open, rename or start a board',
+      icon: 'boards',
+      onSelect: () => setBoardsOpen(true),
+    },
+    {
+      label: 'Settings',
+      hint: 'Your name, mode and privacy',
+      icon: 'settings',
+      onSelect: () => setSettingsOpen(true),
+    },
     null,
-    { label: 'Save to file', onSelect: saveToFile },
-    { label: 'Export…', onSelect: () => openDialog('jsonExport') },
-    { label: 'Save as image…', onSelect: () => openDialog('imageExport') },
-    { label: 'Clear board', onSelect: () => setClearOpen(true), danger: true },
+    {
+      label: 'Save to file',
+      hint: 'Download a .excalidraw copy',
+      icon: 'save',
+      onSelect: saveToFile,
+    },
+    {
+      label: 'Export…',
+      hint: 'Save or share the board file',
+      icon: 'export',
+      onSelect: () => openDialog('jsonExport'),
+    },
+    {
+      label: 'Save as image…',
+      hint: 'PNG or SVG of the board',
+      icon: 'image',
+      onSelect: () => openDialog('imageExport'),
+    },
     null,
-    { label: 'Help', onSelect: () => openDialog('help') },
+    { label: 'Help', hint: 'Shortcuts and tips', icon: 'help', onSelect: () => openDialog('help') },
+    {
+      label: 'Clear board',
+      hint: 'Remove everything (undo works)',
+      icon: 'clear',
+      onSelect: () => setClearOpen(true),
+      danger: true,
+    },
   ];
 
   const initialData = useMemo(
@@ -605,6 +686,15 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       data-board={chromeTheme}
     >
       <header className="sm-header">
+        <QuickSummary
+          run={brief.run}
+          enabled={selection.boardHasContent}
+          onRun={runBrief}
+          onFocus={focus}
+          onInsert={insert}
+          onSummarizeInChat={summarizeInChat}
+          onMoveToChat={() => setPrefs({ panelOpen: true, panelTab: 'chat' })}
+        />
         <div className="flex min-w-0 items-center gap-2">
           <HeaderMenu items={menuItems} />
           <EditableTitle
@@ -627,20 +717,18 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
                 onClick={() => changeTheme(t)}
                 title={THEMES[t].name}
               >
+                {theme === t && (
+                  <motion.span
+                    layoutId="sm-seg-pill"
+                    className="sm-seg-pill"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                  />
+                )}
                 <span className="sm-seg-swatch" style={{ background: THEMES[t].background }} />
-                <span className="hidden sm:inline">{t === 'blue' ? 'Blue' : 'Black'}</span>
+                <span className="relative hidden sm:inline">{t === 'blue' ? 'Blue' : 'Black'}</span>
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="sm-btn-ghost"
-            onClick={() => api?.toggleSidebar({ name: 'default', tab: 'library' })}
-            title="Shape library"
-          >
-            <LibraryIcon />
-            <span className="hidden sm:inline">Library</span>
-          </button>
           <button
             type="button"
             className="sm-btn-ghost"
@@ -650,15 +738,6 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           >
             ✨ AI
           </button>
-          <button
-            type="button"
-            className="sm-icon-btn"
-            onClick={() => setSettingsOpen(true)}
-            title="Settings"
-            aria-label="Settings"
-          >
-            ⚙
-          </button>
         </div>
       </header>
 
@@ -666,6 +745,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
         <div
           ref={boardRef}
           className="sm-board"
+          data-board-theme={theme}
           data-centred={centred || undefined}
           style={{ background: spec.background }}
         >
@@ -685,7 +765,12 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
             }}
           />
           <div className="sm-canvas" data-pen-only={penOnly || undefined} style={{ inset: RULER }}>
-            <div ref={gridRef} className="sm-grid" style={{ ['--grid-ink' as string]: spec.ink }} />
+            <div
+              ref={gridRef}
+              className="sm-grid"
+              data-hidden={!prefs.showGrid || undefined}
+              style={{ ['--grid-ink' as string]: spec.ink }}
+            />
             <Excalidraw
               excalidrawAPI={setApi}
               initialData={initialData}
@@ -720,6 +805,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
               <MainMenu />
               <Footer>
                 <PenPicker pens={spec.pens} active={pen} onPick={pickPen} />
+                <GridSwitch on={prefs.showGrid} onChange={(showGrid) => setPrefs({ showGrid })} />
               </Footer>
             </Excalidraw>
             {fab && !prefs.panelOpen && (
@@ -747,6 +833,10 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           onFocus={focus}
           onInsert={insert}
           onOpenSettings={() => setSettingsOpen(true)}
+          tab={prefs.panelTab}
+          onTab={(panelTab) => setPrefs({ panelTab })}
+          chat={chat}
+          onAsk={ask}
         />
       </div>
 
