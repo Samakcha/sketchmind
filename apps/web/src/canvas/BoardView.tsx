@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import {
   useCallback,
   useEffect,
@@ -68,6 +69,8 @@ interface FabPos {
 
 /** How long a full page turn takes, in ms. */
 const TURN_MS = 1800;
+/** How long the top bar and side panel take to ease into the new colours. */
+const CHROME_FADE_MS = 600;
 /** How far across the board (corner to corner) the page must be pulled before it turns. */
 const PULL_COMMIT = 0.55;
 const GRID = 20; // scene px per small square; every 5th line is stronger
@@ -79,6 +82,18 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   // The top bar and side panel switch colour only once a page turn has
   // finished, so they lag behind `theme` (which the board itself follows).
   const [chromeTheme, setChromeTheme] = useState<BoardTheme>(board.theme);
+  // While the chrome changes colour, ease every colour in it (see .sm-theming).
+  const [theming, setTheming] = useState(false);
+  const firstChrome = useRef(true);
+  useEffect(() => {
+    if (firstChrome.current) {
+      firstChrome.current = false;
+      return;
+    }
+    setTheming(true);
+    const t = setTimeout(() => setTheming(false), CHROME_FADE_MS + 50);
+    return () => clearTimeout(t);
+  }, [chromeTheme]);
   const [name, setName] = useState(board.name);
   const [pen, setPen] = useState<string>(THEMES[board.theme].defaultPen.hex);
   const [selection, setSelection] = useState<SelectionInfo>({
@@ -556,7 +571,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
 
   return (
     <div
-      className="sm-app"
+      className={theming ? 'sm-app sm-theming' : 'sm-app'}
       data-theme={THEMES[chromeTheme].excalidrawTheme}
       data-board={chromeTheme}
     >
@@ -701,33 +716,38 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
         />
       </div>
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-      {clearOpen && <ConfirmClear onConfirm={clearBoard} onClose={() => setClearOpen(false)} />}
-      {boardsOpen && (
-        <BoardsModal
-          currentId={board.id}
-          onClose={() => setBoardsOpen(false)}
-          onOpen={(id) => {
-            flush();
-            setBoardsOpen(false);
-            if (id !== board.id) onOpenBoard(id);
-          }}
-          onNew={() => {
-            flush();
-            setBoardsOpen(false);
-            onNewBoard();
-          }}
-          onRenamed={(id, n) => id === board.id && setName(n)}
-          onDeleted={(id) => {
-            if (id !== board.id) return;
-            // The open board is gone: drop unsaved edits and start fresh.
-            pending.current = null;
-            persisted.current = false;
-            setBoardsOpen(false);
-            onNewBoard();
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {settingsOpen && <SettingsDialog key="settings" onClose={() => setSettingsOpen(false)} />}
+        {clearOpen && (
+          <ConfirmClear key="clear" onConfirm={clearBoard} onClose={() => setClearOpen(false)} />
+        )}
+        {boardsOpen && (
+          <BoardsModal
+            key="boards"
+            currentId={board.id}
+            onClose={() => setBoardsOpen(false)}
+            onOpen={(id) => {
+              flush();
+              setBoardsOpen(false);
+              if (id !== board.id) onOpenBoard(id);
+            }}
+            onNew={() => {
+              flush();
+              setBoardsOpen(false);
+              onNewBoard();
+            }}
+            onRenamed={(id, n) => id === board.id && setName(n)}
+            onDeleted={(id) => {
+              if (id !== board.id) return;
+              // The open board is gone: drop unsaved edits and start fresh.
+              pending.current = null;
+              persisted.current = false;
+              setBoardsOpen(false);
+              onNewBoard();
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

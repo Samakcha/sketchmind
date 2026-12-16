@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BoardList } from '../boards/BoardList';
 import { db, draftBoard, type Board } from '../boards/db';
 import { BoardView } from '../canvas/BoardView';
+import { PageFade } from '../ui/motion';
 
 type Route = { name: 'draft' } | { name: 'list' } | { name: 'board'; id: string };
 
@@ -60,7 +61,12 @@ export function App() {
     };
   }, [route, visit]);
 
-  if (route.name === 'list') return <BoardList onOpen={go.board} onNew={go.draft} />;
+  if (route.name === 'list')
+    return (
+      <PageFade key="list">
+        <BoardList onOpen={go.board} onNew={go.draft} />
+      </PageFade>
+    );
   if (board === undefined) return null;
   if (board === null) {
     return (
@@ -74,15 +80,17 @@ export function App() {
       </div>
     );
   }
+  // Each board (and every reload) fades in instead of popping onto the screen.
   return (
-    <BoardView
-      key={board.id}
-      board={board}
-      isDraft={isDraft}
-      // Once a draft is saved, give it its real address without reloading the view.
-      onCreated={(id) => window.history.replaceState(null, '', `#/b/${id}`)}
-      onOpenBoard={go.board}
-      onNewBoard={go.draft}
-    />
+    <PageFade key={board.id}>
+      <BoardView
+        board={board}
+        isDraft={isDraft}
+        // Once a draft is saved, give it its real address without reloading the view.
+        onCreated={(id) => window.history.replaceState(null, '', `#/b/${id}`)}
+        onOpenBoard={go.board}
+        onNewBoard={go.draft}
+      />
+    </PageFade>
   );
 }

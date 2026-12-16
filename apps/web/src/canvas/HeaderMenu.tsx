@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE, ModalBackdrop, ModalPanel } from '../ui/motion';
 
 export interface MenuItem {
   label: string;
@@ -46,29 +48,39 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
         </svg>
         <span className="hidden sm:inline">Menu</span>
       </button>
-      {open && (
-        <div className="sm-menu-list" role="menu">
-          {items.map((item, i) =>
-            item ? (
-              <button
-                key={item.label}
-                type="button"
-                role="menuitem"
-                className="sm-menu-item"
-                data-danger={item.danger || undefined}
-                onClick={() => {
-                  setOpen(false);
-                  item.onSelect();
-                }}
-              >
-                {item.label}
-              </button>
-            ) : (
-              <hr key={`sep-${i}`} className="sm-menu-sep" />
-            ),
-          )}
-        </div>
-      )}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            className="sm-menu-list"
+            role="menu"
+            style={{ transformOrigin: 'top left' }}
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: EASE }}
+          >
+            {items.map((item, i) =>
+              item ? (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitem"
+                  className="sm-menu-item"
+                  data-danger={item.danger || undefined}
+                  onClick={() => {
+                    setOpen(false);
+                    item.onSelect();
+                  }}
+                >
+                  {item.label}
+                </button>
+              ) : (
+                <hr key={`sep-${i}`} className="sm-menu-sep" />
+              ),
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -87,11 +99,13 @@ export function ConfirmClear({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div
-      className="sm-modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="sm-modal" role="alertdialog" aria-modal="true" aria-labelledby="clear-title">
+    <ModalBackdrop onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <ModalPanel
+        className="sm-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="clear-title"
+      >
         <h2 id="clear-title" className="mb-2 text-[16px] font-semibold">
           Clear the board?
         </h2>
@@ -113,7 +127,7 @@ export function ConfirmClear({
             Clear board
           </button>
         </div>
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }

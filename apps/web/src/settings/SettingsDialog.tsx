@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { PRESET_MODES, type PresetMode } from '@sketchmind/shared';
 import { APP_NAME } from '../config';
 import { setPrefs, usePrefs } from '../prefs';
+import { ModalBackdrop, ModalPanel } from '../ui/motion';
 
 const MODES: Record<PresetMode, { label: string; hint: string }> = {
   general: { label: 'General', hint: 'Balanced answers for any board.' },
@@ -25,11 +26,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <div
-      className="sm-modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="sm-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <ModalBackdrop onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <ModalPanel
+        className="sm-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h2 id="settings-title" className="text-[17px] font-semibold">
             Settings
@@ -88,7 +91,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             may use that data to improve their models, so avoid sending anything sensitive.
           </p>
         </div>
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }

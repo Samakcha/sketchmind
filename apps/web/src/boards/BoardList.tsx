@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { APP_NAME } from '../config';
@@ -5,6 +6,7 @@ import { SettingsDialog } from '../settings/SettingsDialog';
 import { THEMES } from '../theme/blueprint';
 import { createBoard, deleteBoard, listBoards, renameBoard, type BoardSummary } from './db';
 import { SAMPLE_BOARDS } from './samples';
+import { ModalBackdrop, ModalPanel } from '../ui/motion';
 
 interface ContentProps {
   onOpen: (id: string) => void;
@@ -93,11 +95,8 @@ export function BoardsModal(props: ContentProps & { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <div
-      className="sm-modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div
+    <ModalBackdrop onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <ModalPanel
         className="sm-modal sm-modal-wide"
         role="dialog"
         aria-modal="true"
@@ -115,8 +114,8 @@ export function BoardsModal(props: ContentProps & { onClose: () => void }) {
           </button>
         </div>
         <BoardsContent {...props} />
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }
 
@@ -148,7 +147,9 @@ export function BoardList({ onOpen, onNew }: { onOpen: (id: string) => void; onN
       <main className="mx-auto max-w-5xl px-6 py-8">
         <BoardsContent onOpen={onOpen} onNew={onNew} />
       </main>
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      <AnimatePresence>
+        {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      </AnimatePresence>
     </div>
   );
 }
