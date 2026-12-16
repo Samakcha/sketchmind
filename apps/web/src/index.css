@@ -616,11 +616,20 @@
 .sm-canvas .excalidraw .layer-ui__wrapper {
   background: transparent;
 }
-/* Only our own pens: hide Excalidraw's stroke colour picker (its top picks start with #1e1e1e). */
+/* Colours come only from our pen bar at the bottom: hide Excalidraw's stroke
+ * colour picker (top picks start with #1e1e1e), its background/fill colour
+ * picker (starts with transparent) and the fill-style buttons that go with it. */
 .sm-canvas
   .excalidraw
   h3:has(+ div > .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
-.sm-canvas .excalidraw div:has(> .color-picker-container [data-testid='color-top-pick-#1e1e1e']) {
+.sm-canvas .excalidraw div:has(> .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
+.sm-canvas
+  .excalidraw
+  h3:has(+ div > .color-picker-container [data-testid='color-top-pick-transparent']),
+.sm-canvas
+  .excalidraw
+  div:has(> .color-picker-container [data-testid='color-top-pick-transparent']),
+.sm-canvas .excalidraw fieldset:has([data-testid='fill-hachure']) {
   display: none;
 }
 
