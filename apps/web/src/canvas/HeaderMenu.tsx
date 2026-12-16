@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE, ModalBackdrop, ModalPanel } from '../ui/motion';
 
@@ -46,8 +46,34 @@ const MORPH = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as cons
  * that lists every option. `items` uses `null` for a separator.
  */
 export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  // Opened by hovering (closes when the pointer leaves) or by a click (stays until dismissed).
+  const byHover = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const setOpen = (next: boolean, hover = false) => {
+    clearTimeout(timer.current);
+    byHover.current = next && hover;
+    setOpenState(next);
+  };
+  const later = (fn: () => void, ms: number) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(fn, ms);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  // Mouse and pen only: on touch screens a tap already opens it.
+  const onEnter = (e: ReactPointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    if (open) clearTimeout(timer.current);
+    else later(() => setOpen(true, true), 120);
+  };
+  const onLeave = (e: ReactPointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    if (!open) clearTimeout(timer.current);
+    else if (byHover.current) later(() => setOpen(false), 280);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +105,7 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
 
   let row = 0;
   return (
-    <div className="sm-menu" ref={root}>
+    <div className="sm-menu" ref={root} onPointerEnter={onEnter} onPointerLeave={onLeave}>
       {/* Holds the button's place in the top bar while the real one grows. */}
       <span className="sm-btn-ghost sm-menu-ghost" aria-hidden="true">
         {trigger}
@@ -99,7 +125,11 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
           data-active={open}
           aria-haspopup="menu"
           aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            // A click while it's open from hovering keeps it open; otherwise it toggles.
+            if (open && byHover.current) setOpen(true);
+            else setOpen(!open);
+          }}
           title="Menu"
         >
           {trigger}
