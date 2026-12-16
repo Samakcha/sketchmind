@@ -688,11 +688,11 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
         <QuickSummary
           run={brief.run}
           enabled={selection.boardHasContent}
-          showProvider={prefs.showProvider}
           onRun={runBrief}
           onFocus={focus}
           onInsert={insert}
           onSummarizeInChat={summarizeInChat}
+          onMoveToChat={() => setPrefs({ panelOpen: true, panelTab: 'chat' })}
         />
         <div className="flex min-w-0 items-center gap-2">
           <HeaderMenu items={menuItems} />

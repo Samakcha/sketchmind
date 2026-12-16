@@ -13,7 +13,19 @@ export function AnswerMarkdown({
   labelOf: (id: string) => string | undefined;
   onFocus: (ids: string[]) => void;
 }) {
-  const md = useMemo(() => text.replace(/\[((?:n|a|g)\d+)\](?!\()/g, '[$1](#ref-$1)'), [text]);
+  const md = useMemo(
+    () =>
+      text
+        // "[n9, n11]" → one chip per id
+        .replace(/\[((?:[nag]\d+)(?:\s*,\s*[nag]\d+)+)\](?!\()/g, (_, ids: string) =>
+          ids
+            .split(/\s*,\s*/)
+            .map((id) => `[${id}](#ref-${id})`)
+            .join(' '),
+        )
+        .replace(/\[((?:n|a|g)\d+)\](?!\()/g, '[$1](#ref-$1)'),
+    [text],
+  );
   return (
     <div className="sm-markdown">
       <Markdown

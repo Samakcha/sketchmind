@@ -814,10 +814,56 @@
       0 18px 48px rgb(0 0 0 / 0.22),
       0 2px 6px rgb(0 0 0 / 0.08);
   }
+  .sm-qs-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
   .sm-qs-morph[data-open] .sm-qs-trigger {
-    width: 100%;
+    flex: 1;
     justify-content: flex-start;
     font-weight: 600;
+  }
+  .sm-qs-tochat {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    padding: 0 !important;
+    border-radius: 9px;
+    color: var(--sm-accent) !important;
+    background: color-mix(in srgb, var(--sm-accent) 12%, transparent) !important;
+  }
+  .sm-qs-tochat:hover {
+    background: color-mix(in srgb, var(--sm-accent) 22%, transparent) !important;
+  }
+  /* A small label that appears under an icon button on hover. */
+  .sm-tip {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 80;
+    pointer-events: none;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--sm-fg);
+    color: var(--sm-bg);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(-2px);
+    transition:
+      opacity 0.15s,
+      transform 0.15s;
+  }
+  .sm-qs-tochat:hover .sm-tip,
+  .sm-qs-tochat:focus-visible .sm-tip {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0.25s;
   }
   .sm-qs-scope {
     font-weight: 400;

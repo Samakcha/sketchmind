@@ -12,12 +12,13 @@ interface Props {
   run: AIRun | null;
   /** Anything on the board to summarize. */
   enabled: boolean;
-  showProvider: boolean;
   onRun: () => void;
   onFocus: (refs: Record<string, string>, shortIds: string[]) => void;
   onInsert: (text: string) => void;
   /** Open the AI chat and ask it for a full summary. */
   onSummarizeInChat: () => void;
+  /** Just open the AI chat. */
+  onMoveToChat: () => void;
 }
 
 /**
@@ -78,20 +79,58 @@ export function QuickSummary(props: Props) {
           style={{ borderRadius: open ? 18 : 8 }}
           transition={{ layout: open ? MORPH_OPEN : MORPH_CLOSE }}
         >
-          <motion.button
-            layout="position"
-            transition={{ layout: open ? MORPH_OPEN : MORPH_CLOSE }}
-            type="button"
-            className="sm-btn-ghost sm-qs-trigger"
-            data-active={open}
-            disabled={!enabled}
-            aria-expanded={open}
-            title={enabled ? 'Summarize the whole board' : 'Draw something first'}
-            onClick={toggle}
-          >
-            {trigger}
-            {open && <span className="sm-qs-scope">· whole board</span>}
-          </motion.button>
+          <div className="sm-qs-head">
+            <motion.button
+              layout="position"
+              transition={{ layout: open ? MORPH_OPEN : MORPH_CLOSE }}
+              type="button"
+              className="sm-btn-ghost sm-qs-trigger"
+              data-active={open}
+              disabled={!enabled}
+              aria-expanded={open}
+              title={
+                open ? undefined : enabled ? 'Summarize the whole board' : 'Draw something first'
+              }
+              onClick={toggle}
+            >
+              {trigger}
+              {open && <span className="sm-qs-scope">· whole board</span>}
+            </motion.button>
+            <AnimatePresence initial={false}>
+              {open && (
+                <motion.button
+                  key="to-chat"
+                  type="button"
+                  className="sm-qs-tochat"
+                  aria-label="Move to AI chat"
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1, transition: { delay: 0.1, duration: 0.2 } }}
+                  exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                  onClick={() => {
+                    setOpen(false);
+                    props.onMoveToChat();
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                    <path
+                      d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M12 8.2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"
+                      fill="currentColor"
+                    />
+                  </svg>
+                  <span className="sm-tip" role="tooltip">
+                    Move to AI chat
+                  </span>
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </div>
 
           <AnimatePresence initial={false} mode="popLayout">
             {open && (
@@ -151,12 +190,6 @@ export function QuickSummary(props: Props) {
                       >
                         Insert on board
                       </button>
-                      {props.showProvider && run?.provider && (
-                        <span className="ml-auto">
-                          {run.provider}
-                          {run.cached ? ' · cached' : ''}
-                        </span>
-                      )}
                     </div>
                   </motion.div>
                 )}
