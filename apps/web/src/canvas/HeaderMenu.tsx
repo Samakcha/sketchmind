@@ -40,6 +40,8 @@ function ItemIcon({ name }: { name: MenuIcon }) {
 }
 
 const MORPH = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const;
+/** Closing is quicker than opening, so the menu gets out of the way. */
+const MORPH_CLOSE = { duration: 0.2, ease: EASE } as const;
 
 /**
  * The ☰ menu in the top bar. When opened, the button itself grows into a card
@@ -72,7 +74,7 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
   const onLeave = (e: ReactPointerEvent) => {
     if (e.pointerType === 'touch') return;
     if (!open) clearTimeout(timer.current);
-    else if (byHover.current) later(() => setOpen(false), 280);
+    else if (byHover.current) later(() => setOpen(false), 60);
   };
 
   useEffect(() => {
@@ -115,11 +117,11 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
         className="sm-menu-morph"
         data-open={open || undefined}
         style={{ borderRadius: open ? 16 : 8 }}
-        transition={{ layout: MORPH }}
+        transition={{ layout: open ? MORPH : MORPH_CLOSE }}
       >
         <motion.button
           layout="position"
-          transition={{ layout: MORPH }}
+          transition={{ layout: open ? MORPH : MORPH_CLOSE }}
           type="button"
           className="sm-btn-ghost sm-menu-trigger"
           data-active={open}
@@ -143,7 +145,7 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
               role="menu"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.15 } }}
+              exit={{ opacity: 0, transition: { duration: 0.1 } }}
               transition={{ duration: 0.15 }}
             >
               {items.map((item, i) => {
