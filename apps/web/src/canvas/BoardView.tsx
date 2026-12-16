@@ -516,8 +516,16 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     [api, chat, prefs.mode, name],
   );
 
+  // Reopening the summary on an unchanged board shows the last one instead of asking again.
+  const lastBrief = useRef('');
   const runBrief = useCallback(() => {
-    if (api) void brief.start('brief', captureWholeBoard(api), prefs.mode);
+    if (!api) return;
+    const graph = captureWholeBoard(api);
+    const key = `${prefs.mode}:${JSON.stringify(graph)}`;
+    const reusable = brief.run && brief.run.status !== 'error';
+    if (reusable && key === lastBrief.current) return;
+    lastBrief.current = key;
+    void brief.start('brief', graph, prefs.mode);
   }, [api, brief, prefs.mode]);
 
   const summarizeInChat = useCallback(() => {
@@ -677,6 +685,15 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       data-board={chromeTheme}
     >
       <header className="sm-header">
+        <QuickSummary
+          run={brief.run}
+          enabled={selection.boardHasContent}
+          showProvider={prefs.showProvider}
+          onRun={runBrief}
+          onFocus={focus}
+          onInsert={insert}
+          onSummarizeInChat={summarizeInChat}
+        />
         <div className="flex min-w-0 items-center gap-2">
           <HeaderMenu items={menuItems} />
           <EditableTitle
@@ -711,16 +728,6 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
               </button>
             ))}
           </div>
-          <QuickSummary
-            run={brief.run}
-            enabled={selection.boardHasContent}
-            showProvider={prefs.showProvider}
-            onRun={runBrief}
-            onCancel={brief.cancel}
-            onFocus={focus}
-            onInsert={insert}
-            onSummarizeInChat={summarizeInChat}
-          />
           <button
             type="button"
             className="sm-btn-ghost"

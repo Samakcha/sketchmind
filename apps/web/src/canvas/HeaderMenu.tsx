@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE, ModalBackdrop, ModalPanel } from '../ui/motion';
+import { MORPH_CLOSE, MORPH_OPEN, useHoverOpen } from '../ui/useHoverOpen';
 
 export type MenuIcon = 'boards' | 'settings' | 'save' | 'export' | 'image' | 'help' | 'clear';
 
@@ -39,57 +40,13 @@ function ItemIcon({ name }: { name: MenuIcon }) {
   );
 }
 
-const MORPH = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const;
-/** Closing is quicker than opening, so the menu gets out of the way. */
-const MORPH_CLOSE = { duration: 0.28, ease: EASE } as const;
-
 /**
  * The ☰ menu in the top bar. When opened, the button itself grows into a card
  * that lists every option. `items` uses `null` for a separator.
  */
 export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
-  const [open, setOpenState] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  // Opened by hovering (closes when the pointer leaves) or by a click (stays until dismissed).
-  const byHover = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  const setOpen = (next: boolean, hover = false) => {
-    clearTimeout(timer.current);
-    byHover.current = next && hover;
-    setOpenState(next);
-  };
-  const later = (fn: () => void, ms: number) => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(fn, ms);
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  // Mouse and pen only: on touch screens a tap already opens it.
-  const onEnter = (e: ReactPointerEvent) => {
-    if (e.pointerType === 'touch') return;
-    if (open) clearTimeout(timer.current);
-    else later(() => setOpen(true, true), 120);
-  };
-  const onLeave = (e: ReactPointerEvent) => {
-    if (e.pointerType === 'touch') return;
-    if (!open) clearTimeout(timer.current);
-    else if (byHover.current) later(() => setOpen(false), 150);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    window.addEventListener('pointerdown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const { open, setOpen, toggle, hoverProps } = useHoverOpen(root);
 
   const trigger = (
     <>
@@ -107,7 +64,7 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
 
   let row = 0;
   return (
-    <div className="sm-menu" ref={root} onPointerEnter={onEnter} onPointerLeave={onLeave}>
+    <div className="sm-menu" ref={root} {...hoverProps}>
       {/* Holds the button's place in the top bar while the real one grows. */}
       <span className="sm-btn-ghost sm-menu-ghost" aria-hidden="true">
         {trigger}
@@ -117,21 +74,17 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
         className="sm-menu-morph"
         data-open={open || undefined}
         style={{ borderRadius: open ? 16 : 8 }}
-        transition={{ layout: open ? MORPH : MORPH_CLOSE }}
+        transition={{ layout: open ? MORPH_OPEN : MORPH_CLOSE }}
       >
         <motion.button
           layout="position"
-          transition={{ layout: open ? MORPH : MORPH_CLOSE }}
+          transition={{ layout: open ? MORPH_OPEN : MORPH_CLOSE }}
           type="button"
           className="sm-btn-ghost sm-menu-trigger"
           data-active={open}
           aria-haspopup="menu"
           aria-expanded={open}
-          onClick={() => {
-            // A click while it's open from hovering keeps it open; otherwise it toggles.
-            if (open && byHover.current) setOpen(true);
-            else setOpen(!open);
-          }}
+          onClick={toggle}
           title="Menu"
         >
           {trigger}

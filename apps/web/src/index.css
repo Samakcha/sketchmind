@@ -771,27 +771,70 @@
   }
 
   /* ── Top-bar quick summary ───────────────────────────── */
-  .sm-qs {
+  .sm-header {
     position: relative;
   }
-  .sm-qs-card {
+  /* Centred in the bar, out of the flex flow so the sides don't move it. */
+  .sm-qs {
     position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    z-index: 60;
-    width: 360px;
-    max-width: calc(100vw - 24px);
-    max-height: min(70vh, 520px);
-    overflow-y: auto;
-    padding: 12px 14px 14px;
-    border-radius: 16px;
-    border: 1px solid var(--sm-line);
-    background: var(--sm-bg);
+    top: 50%;
+    left: 50%;
+    z-index: 55;
+    transform: translate(-50%, -50%);
+  }
+  .sm-qs-ghost {
+    visibility: hidden;
+  }
+  /* A zero-width point at the button's centre; the card grows out evenly to both sides. */
+  .sm-qs-anchor {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 0;
+    display: flex;
+    justify-content: center;
+  }
+  .sm-qs-morph {
+    flex-shrink: 0;
+    overflow: hidden;
+    border: 1px solid transparent;
+    background: transparent;
     color: var(--sm-fg);
+    transition:
+      background-color 0.2s,
+      border-color 0.2s,
+      box-shadow 0.25s;
+  }
+  .sm-qs-morph[data-open] {
+    margin-top: -6px;
+    padding: 6px;
+    border-color: var(--sm-line);
+    background: var(--sm-bg);
     box-shadow:
       0 18px 48px rgb(0 0 0 / 0.22),
       0 2px 6px rgb(0 0 0 / 0.08);
+  }
+  .sm-qs-morph[data-open] .sm-qs-trigger {
+    width: 100%;
+    justify-content: flex-start;
+    font-weight: 600;
+  }
+  .sm-qs-scope {
+    font-weight: 400;
+    color: var(--sm-muted);
+  }
+  .sm-qs-body {
+    width: 380px;
+    max-width: calc(100vw - 24px);
+    max-height: min(70vh, 520px);
+    overflow-y: auto;
+    padding: 6px 8px 8px;
     font-size: 14px;
+  }
+  @media (max-width: 768px) {
+    .sm-qs {
+      display: none;
+    }
   }
   .sm-qs-more {
     display: flex;
