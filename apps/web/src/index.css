@@ -232,13 +232,20 @@
 
   /* ── AI panel ────────────────────────────────────────── */
   .sm-panel {
-    display: flex;
-    flex-direction: column;
-    width: 360px;
+    position: relative;
     flex-shrink: 0;
+    overflow: hidden;
     border-left: 1px solid var(--sm-line);
     background: var(--sm-bg);
     color: var(--sm-fg);
+  }
+  /* Fixed width inside, so nothing reflows while the panel slides open. */
+  .sm-panel-inner {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
+    flex-direction: column;
+    width: 360px;
   }
   @media (max-width: 768px) {
     .sm-panel {
@@ -247,12 +254,16 @@
       right: 0;
       bottom: 0;
       z-index: 20;
-      width: auto;
+      width: auto !important;
       height: 55%;
       border-left: 0;
       border-top: 1px solid var(--sm-line);
       border-radius: 16px 16px 0 0;
       box-shadow: 0 -8px 30px rgb(0 0 0 / 0.25);
+    }
+    .sm-panel-inner {
+      inset: 0;
+      width: auto;
     }
   }
   .sm-tabs {
@@ -644,32 +655,77 @@
   .sm-menu {
     position: relative;
   }
-  .sm-menu-list {
+  .sm-menu-ghost {
+    visibility: hidden;
+  }
+  .sm-menu-morph {
     position: absolute;
-    top: calc(100% + 6px);
+    top: 0;
     left: 0;
     z-index: 60;
-    min-width: 200px;
-    padding: 6px;
-    border-radius: 12px;
-    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.1));
-    background: var(--sm-bg, #fff);
+    overflow: hidden;
+    border: 1px solid transparent;
+    background: transparent;
     color: var(--sm-fg, #0f172a);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+    transition:
+      background-color 0.2s,
+      border-color 0.2s,
+      box-shadow 0.25s;
+  }
+  .sm-menu-morph[data-open] {
+    margin: -6px 0 0 -6px;
+    padding: 6px;
+    border-color: var(--sm-line, rgb(0 0 0 / 0.1));
+    background: var(--sm-bg, #fff);
+    box-shadow:
+      0 18px 48px rgb(0 0 0 / 0.22),
+      0 2px 6px rgb(0 0 0 / 0.08);
+  }
+  .sm-menu-morph[data-open] .sm-menu-trigger {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .sm-menu-list {
+    width: 264px;
+    max-width: calc(100vw - 24px);
+    padding-top: 6px;
   }
   .sm-menu-item {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 12px;
     width: 100%;
-    padding: 7px 10px !important;
-    border-radius: 7px;
+    padding: 8px 10px !important;
+    border-radius: 10px;
     text-align: left;
-    font-size: 13px !important;
+    font-size: 14px !important;
+    font-weight: 500;
   }
   .sm-menu-item:hover {
     background: var(--sm-hover, rgb(0 0 0 / 0.05)) !important;
   }
   .sm-menu-item[data-danger] {
     color: #dc2626;
+  }
+  .sm-menu-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--sm-hover, rgb(0 0 0 / 0.05));
+  }
+  .sm-menu-hint {
+    display: block;
+    margin-top: 1px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--sm-muted, #64748b);
+  }
+  .sm-menu-item[data-danger] .sm-menu-hint {
+    color: inherit;
+    opacity: 0.7;
   }
   .sm-menu-sep {
     margin: 6px 4px;

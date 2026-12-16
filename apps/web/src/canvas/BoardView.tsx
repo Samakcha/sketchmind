@@ -46,7 +46,7 @@ import { EditableTitle } from './EditableTitle';
 import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from './flip';
 import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
 import { PenPicker } from './PenPicker';
-import { LibraryIcon, RecenterButton } from './RecenterButton';
+import { RecenterButton } from './RecenterButton';
 import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
 import { TitleBlock } from './TitleBlock';
 
@@ -138,10 +138,17 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
 
   useEffect(() => {
     paintViewport(viewRef.current);
-    const onResize = () => paintViewport(viewRef.current);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
   }, [paintViewport, theme, ai.run, prefs.panelOpen]);
+
+  // Repaint the grid and rulers whenever the board changes size: window resizes,
+  // and every frame while the AI panel slides open or shut.
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => paintViewport(viewRef.current));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [paintViewport]);
 
   // ── Autosave ─────────────────────────────────────────────────────────────
   const sceneVersion = useRef(-1);
@@ -575,15 +582,46 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   }, [api]);
   const menuItems: (MenuItem | null)[] = [
-    { label: 'All boards', onSelect: () => setBoardsOpen(true) },
-    { label: 'Settings', onSelect: () => setSettingsOpen(true) },
+    {
+      label: 'All boards',
+      hint: 'Open, rename or start a board',
+      icon: 'boards',
+      onSelect: () => setBoardsOpen(true),
+    },
+    {
+      label: 'Settings',
+      hint: 'Your name, mode and privacy',
+      icon: 'settings',
+      onSelect: () => setSettingsOpen(true),
+    },
     null,
-    { label: 'Save to file', onSelect: saveToFile },
-    { label: 'Export…', onSelect: () => openDialog('jsonExport') },
-    { label: 'Save as image…', onSelect: () => openDialog('imageExport') },
-    { label: 'Clear board', onSelect: () => setClearOpen(true), danger: true },
+    {
+      label: 'Save to file',
+      hint: 'Download a .excalidraw copy',
+      icon: 'save',
+      onSelect: saveToFile,
+    },
+    {
+      label: 'Export…',
+      hint: 'Save or share the board file',
+      icon: 'export',
+      onSelect: () => openDialog('jsonExport'),
+    },
+    {
+      label: 'Save as image…',
+      hint: 'PNG or SVG of the board',
+      icon: 'image',
+      onSelect: () => openDialog('imageExport'),
+    },
     null,
-    { label: 'Help', onSelect: () => openDialog('help') },
+    { label: 'Help', hint: 'Shortcuts and tips', icon: 'help', onSelect: () => openDialog('help') },
+    {
+      label: 'Clear board',
+      hint: 'Remove everything (undo works)',
+      icon: 'clear',
+      onSelect: () => setClearOpen(true),
+      danger: true,
+    },
   ];
 
   const initialData = useMemo(
@@ -645,29 +683,11 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           <button
             type="button"
             className="sm-btn-ghost"
-            onClick={() => api?.toggleSidebar({ name: 'default', tab: 'library' })}
-            title="Shape library"
-          >
-            <LibraryIcon />
-            <span className="hidden sm:inline">Library</span>
-          </button>
-          <button
-            type="button"
-            className="sm-btn-ghost"
             data-active={prefs.panelOpen}
             onClick={() => setPrefs({ panelOpen: !prefs.panelOpen })}
             title="Toggle AI panel"
           >
             ✨ AI
-          </button>
-          <button
-            type="button"
-            className="sm-icon-btn"
-            onClick={() => setSettingsOpen(true)}
-            title="Settings"
-            aria-label="Settings"
-          >
-            ⚙
           </button>
         </div>
       </header>

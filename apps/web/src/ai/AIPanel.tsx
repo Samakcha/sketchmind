@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AIAction, Issue, PresetMode } from '@sketchmind/shared';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../ui/motion';
 import { ChatView } from './ChatView';
 import { AnswerMarkdown, ErrorBox } from './Markdown';
@@ -39,6 +39,23 @@ interface Props {
 }
 
 export type PanelTab = 'actions' | 'chat';
+
+const PANEL_WIDTH = 360;
+
+/** On phones the panel is a bottom sheet that slides up; on wider screens it slides in from the side. */
+function useIsSheet() {
+  const query = '(max-width: 768px)';
+  const [sheet, setSheet] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setSheet(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return sheet;
+}
 
 const TABS: { id: PanelTab; label: string }[] = [
   { id: 'actions', label: 'Actions' },
@@ -99,127 +116,150 @@ export function AIPanel(props: Props) {
     }
   };
 
-  if (!open) return null;
+  const sheet = useIsSheet();
+  const motionProps = sheet
+    ? { initial: { y: '100%' }, animate: { y: 0 }, exit: { y: '100%' } }
+    : { initial: { width: 0 }, animate: { width: PANEL_WIDTH }, exit: { width: 0 } };
 
   return (
-    <aside className="sm-panel" aria-label="AI panel">
-      <header className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3 dark:border-white/10">
-        <div className="flex items-center gap-2">
-          <span className="text-lg">✨</span>
-          <h2 className="text-[15px] font-semibold">AI</h2>
-          <button
-            type="button"
-            onClick={props.onOpenSettings}
-            className="sm-chip"
-            title="Change what you're using Sketchmind for"
-          >
-            {MODE_LABEL[mode]}
-          </button>
-        </div>
-        <button
-          type="button"
-          className="sm-icon-btn"
-          onClick={onClose}
-          aria-label="Close AI panel"
-          title="Close"
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.aside
+          key="panel"
+          className="sm-panel"
+          aria-label="AI panel"
+          {...motionProps}
+          transition={{ duration: sheet ? 0.4 : 0.45, ease: EASE }}
         >
-          ✕
-        </button>
-      </header>
+          <div className="sm-panel-inner">
+            <header className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3 dark:border-white/10">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">✨</span>
+                <h2 className="text-[15px] font-semibold">AI</h2>
+                <button
+                  type="button"
+                  onClick={props.onOpenSettings}
+                  className="sm-chip"
+                  title="Change what you're using Sketchmind for"
+                >
+                  {MODE_LABEL[mode]}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="sm-icon-btn"
+                onClick={onClose}
+                aria-label="Close AI panel"
+                title="Close"
+              >
+                ✕
+              </button>
+            </header>
 
-      <div className="sm-tabs" role="tablist" aria-label="AI panel sections">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className="sm-tab"
-            onClick={() => props.onTab(t.id)}
-          >
-            {tab === t.id && (
-              <motion.span
-                layoutId="sm-tab-pill"
-                className="sm-tab-pill"
-                transition={{ duration: 0.3, ease: EASE }}
-              />
-            )}
-            <span className="relative">
-              {t.label}
-              {t.id === 'chat' && chat.busy && tab !== 'chat' && <span className="sm-tab-dot" />}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {tab === 'chat' ? (
-        <ChatView
-          turns={chat.turns}
-          loaded={chat.loaded}
-          busy={chat.busy}
-          selectionCount={selection.count}
-          showProvider={showProvider}
-          onSend={props.onAsk}
-          onCancel={chat.cancel}
-          onClear={chat.clear}
-          onFocus={props.onFocus}
-          onInsert={props.onInsert}
-        />
-      ) : (
-        <div className="flex-1 overflow-y-auto px-4 py-3">
-          {!selection.boardHasContent ? (
-            <EmptyState />
-          ) : (
-            <>
-              <div className="mb-3 flex items-center gap-2 text-[13px]">
-                <span
-                  className={`inline-block h-2 w-2 rounded-full ${selection.count ? 'bg-sky-500' : 'bg-slate-400'}`}
-                />
-                <span className="font-medium">{scopeText}</span>
-                {selection.count === 0 && (
-                  <span className="text-slate-500 dark:text-slate-400">
-                    · select shapes to focus
+            <div className="sm-tabs" role="tablist" aria-label="AI panel sections">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  className="sm-tab"
+                  onClick={() => props.onTab(t.id)}
+                >
+                  {tab === t.id && (
+                    <motion.span
+                      layoutId="sm-tab-pill"
+                      className="sm-tab-pill"
+                      transition={{ duration: 0.3, ease: EASE }}
+                    />
+                  )}
+                  <span className="relative">
+                    {t.label}
+                    {t.id === 'chat' && chat.busy && tab !== 'chat' && (
+                      <span className="sm-tab-dot" />
+                    )}
                   </span>
+                </button>
+              ))}
+            </div>
+
+            {tab === 'chat' ? (
+              <ChatView
+                turns={chat.turns}
+                loaded={chat.loaded}
+                busy={chat.busy}
+                selectionCount={selection.count}
+                showProvider={showProvider}
+                onSend={props.onAsk}
+                onCancel={chat.cancel}
+                onClear={chat.clear}
+                onFocus={props.onFocus}
+                onInsert={props.onInsert}
+              />
+            ) : (
+              <div className="flex-1 overflow-y-auto px-4 py-3">
+                {!selection.boardHasContent ? (
+                  <EmptyState />
+                ) : (
+                  <>
+                    <div className="mb-3 flex items-center gap-2 text-[13px]">
+                      <span
+                        className={`inline-block h-2 w-2 rounded-full ${selection.count ? 'bg-sky-500' : 'bg-slate-400'}`}
+                      />
+                      <span className="font-medium">{scopeText}</span>
+                      {selection.count === 0 && (
+                        <span className="text-slate-500 dark:text-slate-400">
+                          · select shapes to focus
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid gap-2">
+                      {(Object.keys(ACTION_LABELS) as AIAction[]).map((a) => (
+                        <button
+                          key={a}
+                          type="button"
+                          className="sm-action"
+                          disabled={busy}
+                          onClick={() => props.onAction(a)}
+                        >
+                          <span className="font-medium">
+                            {ACTION_LABELS[a]}
+                            {selection.count === 0 && a === 'summarize' ? ' whole board' : ''}
+                          </span>
+                          <span className="text-[12px] text-slate-500 dark:text-slate-400">
+                            {ACTION_HINT[a]}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {run && (
+                      <RunView {...props} run={run} busy={busy} showProvider={showProvider} />
+                    )}
+
+                    {canUseOutput && (
+                      <div className="mt-3 flex gap-2">
+                        <button type="button" className="sm-btn" onClick={copy}>
+                          {copied ? 'Copied ✓' : 'Copy'}
+                        </button>
+                        <button
+                          type="button"
+                          className="sm-btn"
+                          onClick={() => props.onInsert(output)}
+                        >
+                          Insert on board
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
-
-              <div className="grid gap-2">
-                {(Object.keys(ACTION_LABELS) as AIAction[]).map((a) => (
-                  <button
-                    key={a}
-                    type="button"
-                    className="sm-action"
-                    disabled={busy}
-                    onClick={() => props.onAction(a)}
-                  >
-                    <span className="font-medium">
-                      {ACTION_LABELS[a]}
-                      {selection.count === 0 && a === 'summarize' ? ' whole board' : ''}
-                    </span>
-                    <span className="text-[12px] text-slate-500 dark:text-slate-400">
-                      {ACTION_HINT[a]}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              {run && <RunView {...props} run={run} busy={busy} showProvider={showProvider} />}
-
-              {canUseOutput && (
-                <div className="mt-3 flex gap-2">
-                  <button type="button" className="sm-btn" onClick={copy}>
-                    {copied ? 'Copied ✓' : 'Copy'}
-                  </button>
-                  <button type="button" className="sm-btn" onClick={() => props.onInsert(output)}>
-                    Insert on board
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        </motion.aside>
       )}
-    </aside>
+    </AnimatePresence>
   );
 }
 
