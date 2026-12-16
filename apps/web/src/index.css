@@ -59,6 +59,43 @@
   }
 }
 
+/* Typed theme colours, so a change between light and dark chrome can be animated. */
+@property --sm-bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --sm-fg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0f172a;
+}
+@property --sm-muted {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #64748b;
+}
+@property --sm-line {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgb(0 0 0 / 0.1);
+}
+@property --sm-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgb(0 0 0 / 0.05);
+}
+@property --sm-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1e5fd8;
+}
+@property --sm-card {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+
 @layer components {
   /* ── App shell ─────────────────────────────────────────── */
   .sm-app {
@@ -74,6 +111,29 @@
     height: 100%;
     color: var(--sm-fg);
     background: var(--sm-bg);
+  }
+  /* While the board's chrome switches between light and dark, ease every colour. */
+  .sm-app.sm-theming {
+    transition:
+      --sm-bg 0.9s ease,
+      --sm-fg 0.9s ease,
+      --sm-muted 0.9s ease,
+      --sm-line 0.9s ease,
+      --sm-hover 0.9s ease,
+      --sm-accent 0.9s ease,
+      --sm-card 0.9s ease;
+  }
+  .sm-app.sm-theming .sm-header,
+  .sm-app.sm-theming .sm-header *,
+  .sm-app.sm-theming .sm-panel,
+  .sm-app.sm-theming .sm-panel * {
+    transition:
+      color 0.9s ease,
+      background-color 0.9s ease,
+      border-color 0.9s ease,
+      box-shadow 0.9s ease,
+      fill 0.9s ease,
+      stroke 0.9s ease !important;
   }
   .sm-app[data-theme='dark'] {
     --sm-bg: #1c1c1f;
@@ -635,12 +695,23 @@
     border-radius: 7px;
     font-size: 13px !important;
   }
+  .sm-segment button {
+    position: relative;
+  }
   .sm-segment button[data-active='true'] {
-    background: var(--sm-bg) !important;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
     font-weight: 600;
   }
+  /* The white pill slides from one option to the other. */
+  .sm-seg-pill {
+    position: absolute;
+    inset: 0;
+    border-radius: 7px;
+    background: var(--sm-bg);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+  }
+
   .sm-seg-swatch {
+    position: relative;
     width: 14px;
     height: 14px;
     border-radius: 4px;

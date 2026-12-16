@@ -1,4 +1,4 @@
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   useCallback,
   useEffect,
@@ -71,7 +71,7 @@ interface FabPos {
 /** How long a full page turn takes, in ms. */
 const TURN_MS = 1800;
 /** How long the top bar and side panel take to ease into the new colours. */
-const CHROME_FADE_MS = 600;
+const CHROME_FADE_MS = 900;
 /** How far across the board (corner to corner) the page must be pulled before it turns. */
 const PULL_COMMIT = 0.55;
 const GRID = 20; // scene px per small square; every 5th line is stronger
@@ -675,8 +675,15 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
                 onClick={() => changeTheme(t)}
                 title={THEMES[t].name}
               >
+                {theme === t && (
+                  <motion.span
+                    layoutId="sm-seg-pill"
+                    className="sm-seg-pill"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                  />
+                )}
                 <span className="sm-seg-swatch" style={{ background: THEMES[t].background }} />
-                <span className="hidden sm:inline">{t === 'blue' ? 'Blue' : 'Black'}</span>
+                <span className="relative hidden sm:inline">{t === 'blue' ? 'Blue' : 'Black'}</span>
               </button>
             ))}
           </div>
