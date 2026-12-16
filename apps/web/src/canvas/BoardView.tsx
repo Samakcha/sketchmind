@@ -1,0 +1,787 @@
+import { AnimatePresence } from 'motion/react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import {
+  CaptureUpdateAction,
+  Excalidraw,
+  Footer,
+  MainMenu,
+  getCommonBounds,
+  getSceneVersion,
+  newElementWith,
+  restoreElements,
+  serializeAsJSON,
+} from '@excalidraw/excalidraw';
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
+import type {
+  AppState,
+  BinaryFiles,
+  ExcalidrawInitialDataState,
+  NormalizedZoomValue,
+} from '@excalidraw/excalidraw/types';
+import type { AIAction, BoardGraph } from '@sketchmind/shared';
+import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
+import { useAI } from '../ai/useAI';
+import { BoardsModal } from '../boards/BoardList';
+import {
+  createBoard,
+  renameBoard,
+  saveBoardScene,
+  saveBoardView,
+  setBoardTheme,
+  type Board,
+} from '../boards/db';
+import { setPrefs, usePrefs } from '../prefs';
+import { SettingsDialog } from '../settings/SettingsDialog';
+import { keepOnTheme, snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
+import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
+import { EditableTitle } from './EditableTitle';
+import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from './flip';
+import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
+import { PenPicker } from './PenPicker';
+import { LibraryIcon, RecenterButton } from './RecenterButton';
+import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
+import { TitleBlock } from './TitleBlock';
+
+interface Props {
+  board: Board;
+  /** A new board that isn't stored yet: it's saved the first time something is drawn. */
+  isDraft?: boolean;
+  /** Called once a draft has been saved for the first time. */
+  onCreated?: (id: string) => void;
+  /** Switch to another saved board. */
+  onOpenBoard: (id: string) => void;
+  /** Start a fresh, empty board. */
+  onNewBoard: () => void;
+}
+
+/** Selection rectangle in wrapper pixels, for placing the floating AI button. */
+interface FabPos {
+  x: number;
+  y: number;
+}
+
+/** How long a full page turn takes, in ms. */
+const TURN_MS = 1800;
+/** How long the top bar and side panel take to ease into the new colours. */
+const CHROME_FADE_MS = 600;
+/** How far across the board (corner to corner) the page must be pulled before it turns. */
+const PULL_COMMIT = 0.55;
+const GRID = 20; // scene px per small square; every 5th line is stronger
+
+export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNewBoard }: Props) {
+  const prefs = usePrefs();
+  const [api, setApi] = useState<ExcalidrawAPI | null>(null);
+  const [theme, setTheme] = useState<BoardTheme>(board.theme);
+  // The top bar and side panel switch colour only once a page turn has
+  // finished, so they lag behind `theme` (which the board itself follows).
+  const [chromeTheme, setChromeTheme] = useState<BoardTheme>(board.theme);
+  // While the chrome changes colour, ease every colour in it (see .sm-theming).
+  const [theming, setTheming] = useState(false);
+  const firstChrome = useRef(true);
+  useEffect(() => {
+    if (firstChrome.current) {
+      firstChrome.current = false;
+      return;
+    }
+    setTheming(true);
+    const t = setTimeout(() => setTheming(false), CHROME_FADE_MS + 50);
+    return () => clearTimeout(t);
+  }, [chromeTheme]);
+  const [name, setName] = useState(board.name);
+  const [pen, setPen] = useState<string>(THEMES[board.theme].defaultPen.hex);
+  const [selection, setSelection] = useState<SelectionInfo>({
+    count: 0,
+    boardHasContent: board.elements.some((e) => !e.isDeleted),
+  });
+  const [fab, setFab] = useState<FabPos | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [boardsOpen, setBoardsOpen] = useState(false);
+  const ai = useAI();
+
+  const spec = THEMES[theme];
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
+  const gridRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const rulersRef = useRef<RulersHandle>(null);
+  const viewRef = useRef<Viewport>({
+    scrollX: board.view?.scrollX ?? 0,
+    scrollY: board.view?.scrollY ?? 0,
+    zoom: board.view?.zoom ?? 1,
+  });
+
+  // ── Grid + rulers follow the canvas ──────────────────────────────────────
+  const paintViewport = useCallback((v: Viewport) => {
+    viewRef.current = v;
+    const g = gridRef.current;
+    if (g) {
+      const small = GRID * v.zoom;
+      g.style.setProperty('--grid-small', `${small}px`);
+      g.style.setProperty('--grid-big', `${small * 5}px`);
+      g.style.setProperty('--grid-x', `${v.scrollX * v.zoom}px`);
+      g.style.setProperty('--grid-y', `${v.scrollY * v.zoom}px`);
+      // Hide the fine grid when zoomed far out, so it doesn't turn into noise.
+      g.style.setProperty('--grid-small-alpha', small < 6 ? '0' : '0.09');
+    }
+    rulersRef.current?.draw(v);
+  }, []);
+
+  useEffect(() => {
+    paintViewport(viewRef.current);
+    const onResize = () => paintViewport(viewRef.current);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [paintViewport, theme, ai.run, prefs.panelOpen]);
+
+  // ── Autosave ─────────────────────────────────────────────────────────────
+  const sceneVersion = useRef(-1);
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const viewTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pending = useRef<{ elements: readonly ExcalidrawElement[]; files: BinaryFiles } | null>(
+    null,
+  );
+
+  // A draft lives only in memory until its first real drawing; then it's created
+  // in IndexedDB (with its current name and theme) and saved normally from then on.
+  const persisted = useRef(!isDraft);
+  const creating = useRef(false);
+  const nameRef = useRef(name);
+  nameRef.current = name;
+
+  const flush = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    if (!pending.current || creating.current) return;
+    const { elements, files } = pending.current;
+    if (persisted.current) {
+      pending.current = null;
+      void saveBoardScene(board.id, elements, files);
+      return;
+    }
+    // Still a draft: wait until there's something on it.
+    if (!elements.some((e) => !e.isDeleted)) return;
+    pending.current = null;
+    creating.current = true;
+    void createBoard({
+      id: board.id,
+      name: nameRef.current,
+      theme: themeRef.current,
+      createdAt: board.createdAt,
+      elements,
+      files,
+      view: viewRef.current,
+    })
+      .then(() => {
+        persisted.current = true;
+        onCreated?.(board.id);
+      })
+      .finally(() => {
+        creating.current = false;
+        // Anything drawn while the board was being created.
+        if (pending.current) flush();
+      });
+  }, [board.id, board.createdAt, onCreated]);
+
+  useEffect(() => {
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      flush();
+      clearTimeout(viewTimer.current);
+    };
+  }, [flush]);
+
+  // True while the pen tool is in use or only pen strokes are selected: then
+  // Excalidraw's own colour pickers are hidden and only the pen bar applies.
+  const [penOnly, setPenOnly] = useState(false);
+
+  // ── onChange: save, keep pens on-theme, track selection ─────────────────
+  const lastSelKey = useRef('');
+  const onChange = useCallback(
+    (elements: readonly ExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
+      const v = { scrollX: appState.scrollX, scrollY: appState.scrollY, zoom: appState.zoom.value };
+      const cur = viewRef.current;
+      if (v.scrollX !== cur.scrollX || v.scrollY !== cur.scrollY || v.zoom !== cur.zoom) {
+        paintViewport(v);
+        clearTimeout(viewTimer.current);
+        viewTimer.current = setTimeout(() => {
+          if (persisted.current) void saveBoardView(board.id, v);
+        }, 800);
+      }
+
+      const version = getSceneVersion(elements);
+      if (version !== sceneVersion.current) {
+        const first = sceneVersion.current === -1;
+        sceneVersion.current = version;
+        if (!first) {
+          pending.current = { elements, files };
+          clearTimeout(saveTimer.current);
+          saveTimer.current = setTimeout(flush, 500);
+        }
+      }
+
+      if (appState.currentItemStrokeColor !== pen) setPen(appState.currentItemStrokeColor);
+
+      // Selection info (count excludes labels inside shapes).
+      const selectedIds = Object.keys(appState.selectedElementIds).filter(
+        (id) => appState.selectedElementIds[id],
+      );
+      const live = elements.filter((e) => !e.isDeleted);
+      const selected = live.filter(
+        (e) => selectedIds.includes(e.id) && !('containerId' in e && e.containerId),
+      );
+      const nowPenOnly =
+        appState.activeTool.type === 'freedraw' ||
+        (selected.length > 0 && selected.every((e) => e.type === 'freedraw'));
+      setPenOnly((p) => (p === nowPenOnly ? p : nowPenOnly));
+      const busy =
+        appState.selectedElementsAreBeingDragged ||
+        appState.isResizing ||
+        appState.isRotating ||
+        !!appState.editingTextElement ||
+        !!appState.newElement ||
+        appState.activeTool.type !== 'selection';
+      let fabPos: FabPos | null = null;
+      if (selected.length && !busy) {
+        const [, minY, maxX] = getCommonBounds(selected);
+        fabPos = {
+          x: (maxX + appState.scrollX) * appState.zoom.value,
+          y: (minY + appState.scrollY) * appState.zoom.value,
+        };
+      }
+      const key = `${selected.length}|${live.length > 0}|${fabPos ? `${Math.round(fabPos.x)},${Math.round(fabPos.y)}` : '-'}`;
+      if (key !== lastSelKey.current) {
+        lastSelKey.current = key;
+        setSelection({ count: selected.length, boardHasContent: live.length > 0 });
+        setFab(fabPos);
+      }
+    },
+    [board.id, flush, paintViewport, pen],
+  );
+
+  // Text sizes are measured with whatever font was loaded at the time; once
+  // Excalidraw's hand-drawn font is ready, re-measure so labels aren't clipped.
+  useEffect(() => {
+    if (!api) return;
+    let cancelled = false;
+    // Ask for the font explicitly: fonts load lazily, so `document.fonts.ready`
+    // alone can resolve before Excalifont has even been requested.
+    void Promise.all([document.fonts.load('20px Excalifont'), document.fonts.ready]).then(() => {
+      if (cancelled) return;
+      api.updateScene({
+        elements: restoreElements(api.getSceneElementsIncludingDeleted(), null, {
+          refreshDimensions: true,
+          repairBindings: true,
+        }),
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  const lastPen = useRef('');
+  // The pen (freehand drawing) only ever uses the board's three pen colours;
+  // shapes keep any colour, except that our pen colours are swapped to suit
+  // the board (also catches pasted content).
+  useEffect(() => {
+    if (!api) return;
+    const enforce = () => {
+      const t = themeRef.current;
+      const els = api.getSceneElementsIncludingDeleted();
+      let changed = false;
+      const next = els.map((el) => {
+        if (el.isDeleted || el.type === 'image' || el.type === 'frame' || el.type === 'magicframe')
+          return el;
+        const snapped =
+          el.type === 'freedraw' ? snapToPen(el.strokeColor, t) : keepOnTheme(el.strokeColor, t);
+        if (snapped === el.strokeColor) return el;
+        changed = true;
+        return newElementWith(el, { strokeColor: snapped });
+      });
+      const app = api.getAppState();
+      const curPen = app.currentItemStrokeColor;
+      const pens = THEMES[t].pens;
+      if (pens.some((p) => p.hex === curPen)) lastPen.current = curPen;
+      // Picking the pen after using another colour on shapes goes back to
+      // the last pen colour used, rather than the nearest one.
+      const back = pens.some((p) => p.hex === lastPen.current)
+        ? lastPen.current
+        : snapToPen(curPen, t);
+      const snappedPen =
+        app.activeTool.type === 'freedraw'
+          ? pens.some((p) => p.hex === curPen)
+            ? curPen
+            : back
+          : keepOnTheme(curPen, t);
+      if (changed || snappedPen !== curPen) {
+        api.updateScene({
+          ...(changed ? { elements: next } : {}),
+          ...(snappedPen !== curPen ? { appState: { currentItemStrokeColor: snappedPen } } : {}),
+          captureUpdate: CaptureUpdateAction.EVENTUALLY,
+        });
+      }
+    };
+    enforce();
+    let lastVersion = -1;
+    let lastTool = '';
+    return api.onChange((elements, appState) => {
+      const v = getSceneVersion(elements);
+      const tool = appState.activeTool.type;
+      if (v !== lastVersion || tool !== lastTool) {
+        lastVersion = v;
+        lastTool = tool;
+        enforce();
+      }
+    });
+  }, [api, theme]);
+
+  // ── Actions ──────────────────────────────────────────────────────────────
+  const pickPen = useCallback(
+    (p: PenColor) => {
+      if (!api) return;
+      const sel = new Set(Object.keys(api.getAppState().selectedElementIds));
+      const els = api.getSceneElementsIncludingDeleted();
+      // Recolour selected shapes and the labels inside them.
+      const touched = new Set(
+        els
+          .filter(
+            (e) => sel.has(e.id) || ('containerId' in e && e.containerId && sel.has(e.containerId)),
+          )
+          .map((e) => e.id),
+      );
+      api.updateScene({
+        elements: touched.size
+          ? els.map((e) => (touched.has(e.id) ? newElementWith(e, { strokeColor: p.hex }) : e))
+          : els,
+        appState: { currentItemStrokeColor: p.hex },
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      setPen(p.hex);
+    },
+    [api],
+  );
+
+  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const saveTheme = (t: BoardTheme) => {
+    if (persisted.current) void setBoardTheme(board.id, t);
+  };
+  // Snapshot the board and switch colour underneath it; the caller then turns
+  // the snapshot away like a page (see flip.ts).
+  const beginFlip = (t: BoardTheme) => {
+    const flip = boardRef.current && prepareFlip(boardRef.current, THEMES[t].background);
+    setTheme(t);
+    return flip || null;
+  };
+
+  /** Switch colour with a full page turn (header buttons, or a click on the corner). */
+  const changeTheme = (t: BoardTheme) => {
+    if (t === theme || isFlipping()) return;
+    const flip = beginFlip(t);
+    saveTheme(t);
+    if (!flip) {
+      setChromeTheme(t);
+      return;
+    }
+    afterPaint(() => {
+      const done = reduceMotion() ? flip.fade() : flip.animate(flip.end, TURN_MS);
+      void done.then(() => {
+        setChromeTheme(t);
+        flip.dispose();
+      });
+    });
+  };
+
+  /**
+   * Pulling the bottom-left corner: the page follows the pointer the whole
+   * way, back and forth. On letting go it turns over if it was past
+   * PULL_COMMIT of the way across, and lays back down otherwise.
+   */
+  const otherTheme: BoardTheme = theme === 'blue' ? 'black' : 'blue';
+  const onCornerDown = (e: ReactPointerEvent) => {
+    if (isFlipping() || e.button !== 0) return;
+    e.preventDefault();
+    const from = theme;
+    const to: BoardTheme = from === 'blue' ? 'black' : 'blue';
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let flip: Flip | null = null;
+    let ended = false;
+    let pulled = 0; // how far across the board the pointer is, 0–1
+
+    // Listen on the window so a release anywhere (even over the page being
+    // turned, or outside the board) is never missed.
+    const stop = () => {
+      document.documentElement.classList.remove('sm-grabbing');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      window.removeEventListener('blur', release);
+      document.documentElement.removeEventListener('pointerleave', release);
+    };
+    const finish = (turn: boolean) => {
+      if (ended) return;
+      ended = true;
+      stop();
+      if (!flip) {
+        // A click rather than a drag: turn the page by itself.
+        if (turn) changeTheme(to);
+        return;
+      }
+      const f = flip;
+      if (turn) {
+        saveTheme(to);
+        const left = 1 - f.progress / f.end;
+        void f.animate(f.end, Math.max(500, TURN_MS * left)).then(() => {
+          setChromeTheme(to);
+          f.dispose();
+        });
+      } else {
+        // Back to where it started: the page falls flat and the colour stays.
+        void f.animate(REST, 500).then(() => {
+          setTheme(from);
+          afterPaint(() => f.dispose());
+        });
+      }
+    };
+    const move = (ev: PointerEvent) => {
+      if (ended) return;
+      if (!flip) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+        flip = beginFlip(to);
+        if (!flip) {
+          ended = true;
+          stop();
+          return;
+        }
+      }
+      // Never smaller than the dog-ear (shown 1.25× while hovered), so it grows out of it.
+      flip.set(Math.max(REST * 1.25, flip.fromPoint(ev.clientX, ev.clientY)));
+      pulled = flip.share(ev.clientX, ev.clientY);
+    };
+    // Letting go (or the pointer leaving the window) decides: past the
+    // threshold the board turns, otherwise it lays back down.
+    const release = () => finish(!flip || pulled >= PULL_COMMIT);
+
+    // Grabbing hand everywhere until the corner is let go.
+    document.documentElement.classList.add('sm-grabbing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('blur', release);
+    document.documentElement.addEventListener('pointerleave', release);
+  };
+
+  const runAction = useCallback(
+    (action: AIAction) => {
+      if (!api) return;
+      setPrefs({ panelOpen: true });
+      const graph = captureGraph(api);
+      void ai.start(action, graph, prefs.mode);
+    },
+    [api, ai, prefs.mode],
+  );
+
+  const focus = useCallback(
+    (graph: BoardGraph, ids: string[]) => api && focusShortIds(api, graph, ids),
+    [api],
+  );
+  const insert = useCallback(
+    (text: string) => api && insertNote(api, text, themeRef.current),
+    [api],
+  );
+
+  // Bring the drawing back into the middle of the screen: fit everything on
+  // the board, or on an empty board put the page origin in the centre.
+  const recenter = useCallback(
+    (animate = true) => {
+      if (!api) return;
+      if (api.getSceneElements().length) {
+        api.scrollToContent(undefined, {
+          fitToViewport: true,
+          viewportZoomFactor: 0.8,
+          maxZoom: 1,
+          animate,
+        });
+        return;
+      }
+      const { width, height } = api.getAppState();
+      api.updateScene({
+        appState: {
+          scrollX: width / 2,
+          scrollY: height / 2,
+          zoom: { value: 1 as NormalizedZoomValue },
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    },
+    [api],
+  );
+
+  // Every time a board opens (including a page refresh) it starts centred:
+  // the board stays hidden until it has been centred, then fades in, so the
+  // view never visibly jumps into place.
+  const [centred, setCentred] = useState(false);
+  useEffect(() => {
+    if (!api) return;
+    const raf = requestAnimationFrame(() => {
+      recenter(false);
+      requestAnimationFrame(() => setCentred(true));
+    });
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
+  const [clearOpen, setClearOpen] = useState(false);
+  const openDialog = useCallback(
+    (name: 'imageExport' | 'jsonExport' | 'help') =>
+      api?.updateScene({ appState: { openDialog: { name } } }),
+    [api],
+  );
+  const saveToFile = useCallback(() => {
+    if (!api) return;
+    const json = serializeAsJSON(
+      api.getSceneElements(),
+      api.getAppState(),
+      api.getFiles(),
+      'local',
+    );
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${name.trim() || 'board'}.excalidraw`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [api, name]);
+  const clearBoard = useCallback(() => {
+    api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  }, [api]);
+  const menuItems: (MenuItem | null)[] = [
+    { label: 'All boards', onSelect: () => setBoardsOpen(true) },
+    { label: 'Settings', onSelect: () => setSettingsOpen(true) },
+    null,
+    { label: 'Save to file', onSelect: saveToFile },
+    { label: 'Export…', onSelect: () => openDialog('jsonExport') },
+    { label: 'Save as image…', onSelect: () => openDialog('imageExport') },
+    { label: 'Clear board', onSelect: () => setClearOpen(true), danger: true },
+    null,
+    { label: 'Help', onSelect: () => openDialog('help') },
+  ];
+
+  const initialData = useMemo(
+    (): ExcalidrawInitialDataState => ({
+      elements: board.elements,
+      files: board.files,
+      appState: {
+        viewBackgroundColor: 'transparent',
+        currentItemStrokeColor: THEMES[board.theme].defaultPen.hex,
+        currentItemRoughness: 1,
+        ...(board.view
+          ? {
+              scrollX: board.view.scrollX,
+              scrollY: board.view.scrollY,
+              zoom: { value: board.view.zoom as NormalizedZoomValue },
+            }
+          : {}),
+      },
+    }),
+    // Only on mount: Excalidraw owns the scene afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [board.id],
+  );
+
+  return (
+    <div
+      className={theming ? 'sm-app sm-theming' : 'sm-app'}
+      data-theme={THEMES[chromeTheme].excalidrawTheme}
+      data-board={chromeTheme}
+    >
+      <header className="sm-header">
+        <div className="flex min-w-0 items-center gap-2">
+          <HeaderMenu items={menuItems} />
+          <EditableTitle
+            value={name}
+            onSave={(n) => {
+              setName(n.trim() || 'Untitled board');
+              if (persisted.current) void renameBoard(board.id, n);
+            }}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="sm-segment" role="radiogroup" aria-label="Board colour">
+            {(Object.keys(THEMES) as BoardTheme[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={theme === t}
+                data-active={theme === t}
+                onClick={() => changeTheme(t)}
+                title={THEMES[t].name}
+              >
+                <span className="sm-seg-swatch" style={{ background: THEMES[t].background }} />
+                <span className="hidden sm:inline">{t === 'blue' ? 'Blue' : 'Black'}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="sm-btn-ghost"
+            onClick={() => api?.toggleSidebar({ name: 'default', tab: 'library' })}
+            title="Shape library"
+          >
+            <LibraryIcon />
+            <span className="hidden sm:inline">Library</span>
+          </button>
+          <button
+            type="button"
+            className="sm-btn-ghost"
+            data-active={prefs.panelOpen}
+            onClick={() => setPrefs({ panelOpen: !prefs.panelOpen })}
+            title="Toggle AI panel"
+          >
+            ✨ AI
+          </button>
+          <button
+            type="button"
+            className="sm-icon-btn"
+            onClick={() => setSettingsOpen(true)}
+            title="Settings"
+            aria-label="Settings"
+          >
+            ⚙
+          </button>
+        </div>
+      </header>
+
+      <div className="sm-body">
+        <div
+          ref={boardRef}
+          className="sm-board"
+          data-centred={centred || undefined}
+          style={{ background: spec.background }}
+        >
+          <Rulers ref={rulersRef} ink={spec.ink} background={spec.background} />
+          <button
+            type="button"
+            className="sm-corner"
+            style={{ ['--corner-back' as string]: THEMES[otherTheme].background }}
+            onPointerDown={onCornerDown}
+            title={`Pull the corner to flip to ${THEMES[otherTheme].name}`}
+            aria-label={`Flip the board to ${THEMES[otherTheme].name}`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                changeTheme(otherTheme);
+              }
+            }}
+          />
+          <div className="sm-canvas" data-pen-only={penOnly || undefined} style={{ inset: RULER }}>
+            <div ref={gridRef} className="sm-grid" style={{ ['--grid-ink' as string]: spec.ink }} />
+            <Excalidraw
+              excalidrawAPI={setApi}
+              initialData={initialData}
+              onChange={onChange}
+              theme={spec.excalidrawTheme}
+              name={name}
+              UIOptions={{
+                canvasActions: {
+                  changeViewBackgroundColor: false,
+                  toggleTheme: false,
+                  loadScene: false,
+                },
+              }}
+              renderTopRightUI={(isMobile) => (
+                <>
+                  {!isMobile && (
+                    <TitleBlock
+                      title={name}
+                      userName={prefs.userName}
+                      createdAt={board.createdAt}
+                      ink={spec.ink}
+                      background={spec.background}
+                      onEditName={() => setSettingsOpen(true)}
+                    />
+                  )}
+                  <RecenterButton onClick={() => recenter()} />
+                </>
+              )}
+            >
+              {/* Hidden on the board (see index.css): the menu lives in the top bar.
+                  Kept so Excalidraw doesn't fall back to its own default menu. */}
+              <MainMenu />
+              <Footer>
+                <PenPicker pens={spec.pens} active={pen} onPick={pickPen} />
+              </Footer>
+            </Excalidraw>
+            {fab && !prefs.panelOpen && (
+              <button
+                type="button"
+                className="sm-fab"
+                style={{ left: fab.x + 10, top: Math.max(8, fab.y - 40) }}
+                onClick={() => setPrefs({ panelOpen: true })}
+              >
+                ✨ AI
+              </button>
+            )}
+          </div>
+        </div>
+
+        <AIPanel
+          open={prefs.panelOpen}
+          onClose={() => setPrefs({ panelOpen: false })}
+          selection={selection}
+          run={ai.run}
+          mode={prefs.mode}
+          showProvider={prefs.showProvider}
+          onAction={runAction}
+          onCancel={ai.cancel}
+          onFocus={focus}
+          onInsert={insert}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      </div>
+
+      <AnimatePresence>
+        {settingsOpen && <SettingsDialog key="settings" onClose={() => setSettingsOpen(false)} />}
+        {clearOpen && (
+          <ConfirmClear key="clear" onConfirm={clearBoard} onClose={() => setClearOpen(false)} />
+        )}
+        {boardsOpen && (
+          <BoardsModal
+            key="boards"
+            currentId={board.id}
+            onClose={() => setBoardsOpen(false)}
+            onOpen={(id) => {
+              flush();
+              setBoardsOpen(false);
+              if (id !== board.id) onOpenBoard(id);
+            }}
+            onNew={() => {
+              flush();
+              setBoardsOpen(false);
+              onNewBoard();
+            }}
+            onRenamed={(id, n) => id === board.id && setName(n)}
+            onDeleted={(id) => {
+              if (id !== board.id) return;
+              // The open board is gone: drop unsaved edits and start fresh.
+              pending.current = null;
+              persisted.current = false;
+              setBoardsOpen(false);
+              onNewBoard();
+            }}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

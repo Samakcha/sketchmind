@@ -1,0 +1,168 @@
+# Sketchmind
+
+An AI whiteboard for flowcharts, diagrams, mind maps and visual notes, built on
+[Excalidraw](https://github.com/excalidraw/excalidraw).
+
+Select part of the board (or nothing, for the whole board) and ask the AI to
+**summarize** it, **explain the flow** or **find gaps**. Before anything goes to the AI,
+Sketchmind turns your drawing into a graph of shapes, arrows, branches, loops and groups.
+That way the AI reasons about the structure of your diagram, not just the loose text on it.
+
+The board looks like a drafting mat. It comes in two themes, **Blueprint Blue** and
+**Blueprint Black**. Rulers run along all four edges, there's a fine grid, and a title
+block in the corner shows the board title, your name and the date. Each theme offers two
+pen colours that contrast with it: white or black on blue, and blue or white on black.
+
+> The name lives in one constant (`APP_NAME` in `packages/shared/src/constants.ts`), so
+> it's easy to change.
+
+## What's in Phase 1
+
+- Full-screen Excalidraw canvas. The app opens on a fresh, empty Blueprint Blue board. It's saved to
+  IndexedDB in your browser only once you draw something, and it autosaves after that. An untouched board
+  is never saved.
+- A **Boards** button that opens a modal over the current board, where you can create, rename, delete and
+  open boards, or start from one of three sample boards.
+- An AI side panel (a bottom sheet on phones) that shows what's in scope: "12 items selected" or "Whole board".
+- A floating **✨ AI** button next to the current selection.
+- **Summarize**: a one-line TL;DR plus 3 to 6 bullets.
+- **Explain the flow**: a step-by-step walkthrough that follows the arrows, including branches and loops.
+- **Find gaps**: instant code checks first (dangling arrows, orphans, decisions missing a branch, unlabeled
+  decision paths, dead ends, loops with no exit), then deeper issues from the AI. Click an issue to select it
+  and zoom to it on the canvas.
+- Answers stream in as Markdown. Node references like `n3` become chips that jump to that shape.
+  **Copy** and **Insert on board** work on every answer.
+- The server tries Gemini, then Groq, then OpenRouter (Ollama works for local development). It falls back
+  automatically on errors, timeouts or rate limits, and it applies per-IP rate limits, input size limits and a
+  short result cache.
+- Settings: your name (shown in the title block), "I'm using this for…" (General, Student, Developer,
+  Product / team), and a data and privacy note.
+
+## Project layout
+
+```
+apps/web         React + Vite + Excalidraw frontend
+apps/server      Hono API: AI proxy, provider chain, prompts, limits
+packages/shared  Graph format, selectionToGraph, gap checks, zod schemas, SSE parser
+```
+
+## Setup
+
+You need **Node 22.12+** and **pnpm 10** (`npm i -g pnpm`, or `corepack enable`).
+
+```bash
+pnpm install
+cp apps/server/.env.example apps/server/.env   # then add at least one API key (see below)
+pnpm dev                                       # web on http://localhost:5173, API on :8787
+```
+
+Without any key the app still works fully as a whiteboard. The instant gap checks work
+too, and the AI buttons explain what to set up.
+
+| Script        | What it does                                   |
+| ------------- | ---------------------------------------------- |
+| `pnpm dev`    | Runs web and server together, with live reload |
+| `pnpm build`  | Type-checks and builds everything              |
+| `pnpm test`   | Runs all unit tests (Vitest)                   |
+| `pnpm lint`   | Runs ESLint and the Prettier check             |
+| `pnpm format` | Formats everything with Prettier               |
+
+## Getting free API keys
+
+You only need one key to start. Add more for automatic fallback.
+
+1. **Gemini (recommended, the default first choice).** Sign in at
+   [Google AI Studio](https://aistudio.google.com/apikey) and click **Create API key**. Put it in
+   `GEMINI_API_KEY`. Model names change often, so check the
+   [models page](https://ai.google.dev/gemini-api/docs/models) and set `GEMINI_MODEL` (for example
+   `gemini-3.8-flash`, or `gemini-3.5-flash-lite` for higher free limits).
+2. **Groq.** Create a key at [console.groq.com/keys](https://console.groq.com/keys) and put it in
+   `GROQ_API_KEY`. Pick a model from [their model list](https://console.groq.com/docs/models), for
+   example `openai/gpt-oss-20b`.
+3. **OpenRouter.** Create a key at [openrouter.ai/keys](https://openrouter.ai/keys). Pick any model whose id
+   ends in `:free` from [the free model list](https://openrouter.ai/models?max_price=0) and put it in
+   `OPENROUTER_MODEL`.
+
+When the server starts, it prints the providers it will use, in order.
+
+## Running with Ollama (local, no key)
+
+1. Install [Ollama](https://ollama.com) and pull a model: `ollama pull llama3.2`.
+2. In `apps/server/.env`, set `AI_PROVIDER_ORDER=ollama` (or add it to the list, e.g.
+   `gemini,ollama`). Also set `OLLAMA_MODEL=llama3.2`.
+3. Run `pnpm dev`.
+
+## Environment variables (`apps/server/.env`)
+
+| Variable                                      | Default                     | Meaning                                                                       |
+| --------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------- |
+| `PORT`                                        | `8787`                      | API port                                                                      |
+| `CORS_ORIGIN`                                 | `http://localhost:5173`     | Comma-separated origins allowed to call the API                               |
+| `TRUST_PROXY`                                 | `false`                     | Read the client IP from `X-Forwarded-For` / `CF-Connecting-IP` (behind a CDN) |
+| `AI_PROVIDER_ORDER`                           | `gemini,groq,openrouter`    | Providers to try, in order. Providers without a key or model are skipped      |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`              |                             | Gemini, through its OpenAI-compatible endpoint                                |
+| `GROQ_API_KEY`, `GROQ_MODEL`                  |                             | Groq                                                                          |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`      |                             | OpenRouter (`:free` models)                                                   |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`             | `http://localhost:11434/v1` | Local Ollama                                                                  |
+| `AI_TIMEOUT_MS`                               | `20000`                     | Max wait for the first token (and between tokens) before trying the next one  |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | `10`, `200`                 | Per-IP limits; over the limit you get a friendly 429                          |
+| `MAX_NODES`, `MAX_CHARS`                      | `300`, `30000`              | Input size limits per request                                                 |
+| `CACHE_TTL_SECONDS`                           | `600`                       | How long identical requests are answered from cache                           |
+
+For the web app, `VITE_API_URL` (in `apps/web/.env`) is only needed when the API is on a
+different origin, which is usually only in production.
+
+**Keys never reach the browser.** Every AI call goes through the server. Keys are read from
+environment variables only and are never logged. `.env` is git-ignored.
+
+## How the AI sees your drawing
+
+`selectionToGraph` (in `packages/shared`) turns Excalidraw elements into a compact graph:
+
+```
+NODES:
+n1 [start_end] "User opens app"
+n2 [decision] "Has account?"
+n3 [process] "Enter email + password"
+EDGES:
+n1 -> n2
+n2 -> n3 (yes)
+DANGLING ARROWS:
+a1: head not attached (other end at n3)
+```
+
+- Diamonds become decisions, and ovals or "Start/End" steps become start/end nodes. Free text becomes a
+  note, or a caption of the nearest shape when it sits right next to one. Freehand drawings become sketches.
+- Arrows become directed edges, and arrow labels (e.g. yes or no) become edge labels. Arrows that aren't
+  connected at an end are reported as dangling. Plain lines are ignored.
+- Groups and frames become sections, and a frame's name becomes the section title.
+- Coordinates, colours and styles are never sent. Short ids (`n1`, `a1`, `g1`) map back to the real
+  elements, so the panel can select and zoom to what the AI mentions.
+
+## Deploying
+
+**Web app.** Run `pnpm --filter @sketchmind/web build` and deploy `apps/web/dist` to any static host
+(Vercel, Netlify, Cloudflare Pages). Set `VITE_API_URL` at build time if the API lives elsewhere.
+
+**API, as a normal Node server** (Render, Railway, Fly.io, a VPS). Run `pnpm --filter @sketchmind/server build`
+and then `node apps/server/dist/node.js` with the environment variables set. Set `CORS_ORIGIN` to your web URL.
+
+**API, serverless.** `apps/server/src/worker.ts` exports a standard `fetch` handler, so it runs on
+Cloudflare Workers (`wrangler deploy` with `main = "apps/server/src/worker.ts"`) and on Vercel
+Functions. Set the same variables in the platform's settings. The rate limiter and cache live in memory, so
+each instance counts separately. That's fine for a small app; for stricter limits, swap in a shared store such
+as Upstash Redis or Cloudflare KV.
+
+## Data and privacy
+
+Boards are stored only in your browser. When you use an AI action, the text and structure
+of the selection are sent to a third-party AI provider through the Sketchmind server. Free
+tiers may use that data for training, so avoid sending anything sensitive. The Settings
+dialog in the app says the same.
+
+## Roadmap
+
+- **Phase 2:** ask questions about a selection, turn a board into tasks, export as a document,
+  study mode (flashcards and a quiz), text to diagram via Mermaid, and "clean up my diagram".
+- **Phase 3:** on-device Chrome AI, live summary, "catch me up" diffs, search across boards,
+  collaboration, and handwriting recognition.

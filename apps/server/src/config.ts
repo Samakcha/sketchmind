@@ -1,0 +1,79 @@
+export type Env = Record<string, string | undefined>;
+
+export interface ProviderSettings {
+  name: string;
+  apiKey?: string;
+  model?: string;
+  baseUrl?: string;
+}
+
+export interface ServerConfig {
+  port: number;
+  corsOrigins: string[];
+  providerOrder: string[];
+  providers: Record<string, ProviderSettings>;
+  timeoutMs: number;
+  rateLimitPerMinute: number;
+  rateLimitPerDay: number;
+  maxNodes: number;
+  maxChars: number;
+  cacheTtlSeconds: number;
+  trustProxy: boolean;
+}
+
+const int = (v: string | undefined, fallback: number) => {
+  const n = Number.parseInt(v ?? '', 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
+const list = (v: string | undefined, fallback: string[]) =>
+  v
+    ? v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : fallback;
+
+/** Read all server settings from environment variables. See `.env.example`. */
+export function loadConfig(env: Env): ServerConfig {
+  return {
+    port: int(env.PORT, 8787),
+    corsOrigins: list(env.CORS_ORIGIN, ['http://localhost:5173']),
+    providerOrder: list(env.AI_PROVIDER_ORDER, ['gemini', 'groq', 'openrouter']).map((s) =>
+      s.toLowerCase(),
+    ),
+    providers: {
+      gemini: {
+        name: 'gemini',
+        apiKey: env.GEMINI_API_KEY,
+        model: env.GEMINI_MODEL,
+        baseUrl: env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta/openai',
+      },
+      groq: {
+        name: 'groq',
+        apiKey: env.GROQ_API_KEY,
+        model: env.GROQ_MODEL,
+        baseUrl: env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1',
+      },
+      openrouter: {
+        name: 'openrouter',
+        apiKey: env.OPENROUTER_API_KEY,
+        model: env.OPENROUTER_MODEL,
+        baseUrl: env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1',
+      },
+      ollama: {
+        name: 'ollama',
+        apiKey: 'ollama',
+        model: env.OLLAMA_MODEL,
+        baseUrl: env.OLLAMA_BASE_URL ?? 'http://localhost:11434/v1',
+      },
+    },
+    timeoutMs: int(env.AI_TIMEOUT_MS, 20_000),
+    rateLimitPerMinute: int(env.RATE_LIMIT_PER_MINUTE, 10),
+    rateLimitPerDay: int(env.RATE_LIMIT_PER_DAY, 200),
+    maxNodes: int(env.MAX_NODES, 300),
+    maxChars: int(env.MAX_CHARS, 30_000),
+    cacheTtlSeconds: int(env.CACHE_TTL_SECONDS, 600),
+    trustProxy: env.TRUST_PROXY === 'true',
+  };
+}

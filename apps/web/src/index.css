@@ -1,0 +1,895 @@
+/*
+ * Tailwind without its global reset (preflight), so it can't restyle
+ * Excalidraw. Our own small reset below is scoped to our elements.
+ */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* `dark:` follows the board: Blueprint Black uses the dark UI. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    /* The app fills the window; nothing should ever make the page scroll. */
+    overflow: hidden;
+  }
+  body {
+    font-family:
+      Inter,
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      'Helvetica Neue',
+      Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  :where(.sm-app, .sm-home, .sm-modal, .sm-titleblock, .sm-pens, .sm-fab) *,
+  :where(.sm-app, .sm-home, .sm-modal) {
+    box-sizing: border-box;
+  }
+  :where(.sm-app, .sm-home, .sm-modal) :where(h1, h2, h3, p, ul, fieldset, legend) {
+    margin: 0;
+    padding: 0;
+  }
+  :where(.sm-app, .sm-home, .sm-modal) :where(ul) {
+    list-style: none;
+  }
+  :where(.sm-app, .sm-home, .sm-modal) :where(fieldset) {
+    border: 0;
+  }
+  :where(.sm-app, .sm-home, .sm-modal, .sm-titleblock, .sm-pens) :where(button) {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  :where(.sm-app, .sm-home, .sm-modal) :where(button:disabled) {
+    cursor: default;
+  }
+}
+
+@layer components {
+  /* ── App shell ─────────────────────────────────────────── */
+  .sm-app {
+    --sm-bg: #ffffff;
+    --sm-fg: #0f172a;
+    --sm-muted: #64748b;
+    --sm-line: rgb(0 0 0 / 0.1);
+    --sm-hover: rgb(0 0 0 / 0.05);
+    --sm-accent: #1e5fd8;
+    --sm-card: #ffffff;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: var(--sm-fg);
+    background: var(--sm-bg);
+  }
+  .sm-app[data-theme='dark'] {
+    --sm-bg: #1c1c1f;
+    --sm-fg: #e5e7eb;
+    --sm-muted: #9ca3af;
+    --sm-line: rgb(255 255 255 / 0.1);
+    --sm-hover: rgb(255 255 255 / 0.07);
+    --sm-accent: #4c9aff;
+    --sm-card: #26262b;
+  }
+  .sm-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    height: 48px;
+    padding: 0 0.75rem;
+    border-bottom: 1px solid var(--sm-line);
+    flex-shrink: 0;
+  }
+  .sm-body {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* ── Board: rulers, grid, Excalidraw ─────────────────── */
+  .sm-board {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .sm-canvas {
+    position: absolute;
+    overflow: hidden;
+    /* Lets the toolbar centre itself on the canvas height (cqh units). */
+    container-type: size;
+  }
+  .sm-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    --grid-small: 20px;
+    --grid-big: 100px;
+    --grid-x: 0px;
+    --grid-y: 0px;
+    --grid-small-alpha: 0.09;
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.2) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.2) 1px, transparent 1px),
+      linear-gradient(to right, rgb(255 255 255 / var(--grid-small-alpha)) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / var(--grid-small-alpha)) 1px, transparent 1px);
+    background-size:
+      var(--grid-big) var(--grid-big),
+      var(--grid-big) var(--grid-big),
+      var(--grid-small) var(--grid-small),
+      var(--grid-small) var(--grid-small);
+    background-position: var(--grid-x) var(--grid-y);
+  }
+  /* ── Title block (top-right) ─────────────────────────── */
+  .sm-titleblock {
+    width: 250px;
+    border: 1.5px solid;
+    /* Handwritten print, the same hand-drawn font as text on the board. */
+    font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
+    line-height: 1.2;
+    pointer-events: auto;
+    user-select: none;
+  }
+  .sm-tb-row {
+    padding: 5px 8px;
+    border-top: 1px solid;
+    border-color: inherit;
+  }
+  .sm-tb-row:first-child {
+    border-top: 0;
+  }
+  .sm-tb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sm-tb-cell {
+    display: block;
+    padding: 5px 8px;
+    min-width: 0;
+  }
+  .sm-tb-label {
+    display: block;
+    font-size: 10px;
+    line-height: 1.2;
+    opacity: 0.75;
+  }
+
+  /* ── Pen picker (Excalidraw footer) ──────────────────── */
+  .sm-pens {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--island-bg-color, #fff);
+    box-shadow: var(--shadow-island);
+    font-size: 12px;
+    color: var(--text-primary-color, #1b1b1f);
+  }
+  .sm-pens-label {
+    padding: 0 6px;
+    opacity: 0.7;
+  }
+  .sm-pen {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 8px !important;
+    border-radius: 7px;
+  }
+  .sm-pen:hover {
+    background: var(--button-hover-bg, rgb(0 0 0 / 0.05)) !important;
+  }
+  .sm-pen[data-active='true'] {
+    background: var(--color-surface-primary-container, #e0dfff) !important;
+    font-weight: 600;
+  }
+  .sm-pen-swatch {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1px solid rgb(127 127 127 / 0.6);
+  }
+
+  /* ── Floating AI button ──────────────────────────────── */
+  .sm-fab {
+    position: absolute;
+    z-index: 5;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 0;
+    font:
+      600 13px ui-sans-serif,
+      system-ui,
+      sans-serif;
+    color: #fff;
+    background: linear-gradient(135deg, #7c3aed, #2563eb);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .sm-fab:hover {
+    filter: brightness(1.1);
+  }
+
+  /* ── AI panel ────────────────────────────────────────── */
+  .sm-panel {
+    display: flex;
+    flex-direction: column;
+    width: 360px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--sm-line);
+    background: var(--sm-bg);
+    color: var(--sm-fg);
+  }
+  @media (max-width: 768px) {
+    .sm-panel {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      width: auto;
+      height: 55%;
+      border-left: 0;
+      border-top: 1px solid var(--sm-line);
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -8px 30px rgb(0 0 0 / 0.25);
+    }
+  }
+  .sm-action {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: 10px 12px !important;
+    border-radius: 10px;
+    border: 1px solid var(--sm-line) !important;
+    text-align: left;
+    font-size: 14px;
+  }
+  .sm-action:hover:not(:disabled) {
+    background: var(--sm-hover) !important;
+    border-color: var(--sm-accent) !important;
+  }
+  .sm-action:disabled {
+    opacity: 0.55;
+  }
+  .sm-issue {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px !important;
+    border-radius: 10px;
+    border: 1px solid var(--sm-line) !important;
+  }
+  .sm-issue:hover:not(:disabled) {
+    background: var(--sm-hover) !important;
+  }
+  .sm-badge {
+    flex-shrink: 0;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--sm-hover);
+    color: var(--sm-muted);
+  }
+  .sm-chip {
+    font-size: 11px !important;
+    padding: 2px 8px !important;
+    border-radius: 999px;
+    background: var(--sm-hover) !important;
+    color: var(--sm-muted) !important;
+  }
+  .sm-ref {
+    display: inline-block;
+    font:
+      600 11px ui-monospace,
+      monospace !important;
+    padding: 0 5px !important;
+    margin: 0 1px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--sm-accent) 15%, transparent) !important;
+    color: var(--sm-accent) !important;
+    vertical-align: 1px;
+  }
+  .sm-markdown {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .sm-markdown > * + * {
+    margin-top: 0.6em !important;
+  }
+  .sm-markdown ul,
+  .sm-markdown ol {
+    padding-left: 1.2em !important;
+  }
+  .sm-markdown ul {
+    list-style: disc !important;
+  }
+  .sm-markdown ol {
+    list-style: decimal !important;
+  }
+  .sm-markdown li + li {
+    margin-top: 0.25em;
+  }
+  .sm-markdown h1,
+  .sm-markdown h2,
+  .sm-markdown h3 {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .sm-markdown code {
+    font-size: 12px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--sm-hover);
+  }
+  .sm-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: sm-spin 0.8s linear infinite;
+  }
+  @keyframes sm-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* ── Buttons & inputs ────────────────────────────────── */
+  .sm-btn,
+  .sm-btn-primary,
+  .sm-btn-ghost,
+  .sm-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px !important;
+    border-radius: 8px;
+    font-size: 13px !important;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .sm-btn {
+    border: 1px solid var(--sm-line) !important;
+  }
+  .sm-btn:hover,
+  .sm-btn-ghost:hover,
+  .sm-btn-ghost[data-active='true'] {
+    background: var(--sm-hover, rgb(0 0 0 / 0.05)) !important;
+  }
+  .sm-btn-primary {
+    background: #1e5fd8 !important;
+    color: #fff !important;
+  }
+  .sm-btn-primary:hover {
+    background: #1a52bd !important;
+  }
+  .sm-btn-danger {
+    background: #dc2626 !important;
+    color: #fff !important;
+  }
+  .sm-icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    font-size: 15px;
+  }
+  .sm-icon-btn:hover {
+    background: var(--sm-hover, rgb(0 0 0 / 0.05)) !important;
+  }
+  .sm-title {
+    max-width: 40vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    padding: 4px 8px !important;
+    border-radius: 6px;
+  }
+  .sm-title:hover {
+    background: var(--sm-hover) !important;
+  }
+  .sm-title-input,
+  .sm-input {
+    width: 100%;
+    font: inherit;
+    font-size: 14px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.15));
+    background: transparent;
+    color: inherit;
+    outline: none;
+  }
+  .sm-title-input {
+    width: min(40vw, 320px);
+    font-weight: 600;
+  }
+  .sm-title-input:focus,
+  .sm-input:focus {
+    border-color: #1e5fd8;
+    box-shadow: 0 0 0 3px rgb(30 95 216 / 0.2);
+  }
+  .sm-segment {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--sm-hover);
+  }
+  .sm-segment button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px !important;
+    border-radius: 7px;
+    font-size: 13px !important;
+  }
+  .sm-segment button[data-active='true'] {
+    background: var(--sm-bg) !important;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+    font-weight: 600;
+  }
+  .sm-seg-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid rgb(127 127 127 / 0.5);
+  }
+
+  /* ── Home (board list) ───────────────────────────────── */
+  .sm-home {
+    min-height: 100%;
+    background: #f6f7f9;
+    color: #0f172a;
+    overflow-y: auto;
+  }
+  .sm-card {
+    display: block;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--sm-card, #fff);
+    color: inherit;
+    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.08)) !important;
+    transition: box-shadow 0.15s;
+  }
+  .sm-card:hover {
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.08);
+  }
+  .sm-card-thumb {
+    position: relative;
+    display: block;
+    height: 110px;
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.15) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.15) 1px, transparent 1px) !important;
+    background-size: 14px 14px !important;
+  }
+  .sm-card[data-current='true'] {
+    outline: 2px solid var(--sm-accent, #1e5fd8);
+    outline-offset: 1px;
+  }
+  .sm-card-current {
+    position: absolute;
+    left: 10px;
+    top: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    color: #1e5fd8;
+    background: #fff;
+  }
+  .sm-card-count {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    font-size: 11px;
+    color: #fff;
+    opacity: 0.85;
+  }
+
+  /* ── Top-bar menu ────────────────────────────────────── */
+  .sm-menu {
+    position: relative;
+  }
+  .sm-menu-list {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 60;
+    min-width: 200px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.1));
+    background: var(--sm-bg, #fff);
+    color: var(--sm-fg, #0f172a);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  }
+  .sm-menu-item {
+    display: block;
+    width: 100%;
+    padding: 7px 10px !important;
+    border-radius: 7px;
+    text-align: left;
+    font-size: 13px !important;
+  }
+  .sm-menu-item:hover {
+    background: var(--sm-hover, rgb(0 0 0 / 0.05)) !important;
+  }
+  .sm-menu-item[data-danger] {
+    color: #dc2626;
+  }
+  .sm-menu-sep {
+    margin: 6px 4px;
+    border: 0;
+    border-top: 1px solid var(--sm-line, rgb(0 0 0 / 0.1));
+  }
+
+  /* ── Modal ───────────────────────────────────────────── */
+  .sm-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 0.4);
+  }
+  .sm-modal {
+    width: min(460px, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 20px;
+    border-radius: 16px;
+    background: var(--sm-bg, #fff);
+    color: var(--sm-fg, #0f172a);
+    box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+  }
+  .sm-modal-wide {
+    width: min(980px, 100%);
+    max-height: 85vh;
+    padding: 24px;
+  }
+  .sm-field-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .sm-radio {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--sm-line, rgb(0 0 0 / 0.1));
+    cursor: pointer;
+  }
+  .sm-radio[data-active='true'] {
+    border-color: #1e5fd8;
+  }
+  .sm-radio input {
+    margin-top: 3px;
+  }
+}
+
+/*
+ * Overrides of Excalidraw's own styles. These stay outside any @layer:
+ * Excalidraw's CSS is unlayered, and unlayered rules beat layered ones.
+ */
+/* The board colour comes from our layer, not Excalidraw's, and strokes must
+   keep their real colour in dark mode (Excalidraw normally inverts the canvas). */
+.sm-canvas .excalidraw {
+  --theme-filter: none;
+  background: transparent;
+}
+.sm-canvas .excalidraw .excalidraw-container,
+.sm-canvas .excalidraw .layer-ui__wrapper {
+  background: transparent;
+}
+/* The pen only uses the board's pen colours (the pen bar at the bottom). While
+ * the pen tool is in use, or only pen strokes are selected, hide Excalidraw's
+ * stroke colour picker (top picks start with #1e1e1e), its background colour
+ * picker (starts with transparent) and the fill-style buttons. Shapes keep
+ * every colour option. */
+.sm-canvas[data-pen-only]
+  .excalidraw
+  h3:has(+ div > .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
+.sm-canvas[data-pen-only]
+  .excalidraw
+  div:has(> .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
+.sm-canvas[data-pen-only]
+  .excalidraw
+  h3:has(+ div > .color-picker-container [data-testid='color-top-pick-transparent']),
+.sm-canvas[data-pen-only]
+  .excalidraw
+  div:has(> .color-picker-container [data-testid='color-top-pick-transparent']),
+.sm-canvas[data-pen-only] .excalidraw fieldset:has([data-testid='fill-hachure']) {
+  display: none;
+}
+
+/* ── Vertical toolbar on the left ────────────────────────
+ * Excalidraw puts its shape tools in a horizontal bar at the top centre.
+ * We pull that bar out of the top row and stand it up along the left edge,
+ * under the ☰ menu. The top row then only holds the menu, the title block
+ * and Library, so the title block has room even on small screens. */
+.sm-canvas .excalidraw .App-menu_top {
+  grid-template-columns: auto 1fr auto;
+}
+/* The title block + recenter group hugs the right edge, so the recenter
+ * button lines up with the help button at the bottom right. */
+.sm-canvas .excalidraw .App-menu_top > .layer-ui__wrapper__top-right {
+  grid-column: 3;
+}
+.sm-canvas .excalidraw .App-menu_top .shapes-section {
+  position: absolute;
+  left: 0;
+  /* Vertically centred on the canvas. The positioning box starts just under
+   * the canvas top, so subtract that offset. */
+  top: calc(50cqh - var(--sm-side-top, 1rem));
+  transform: translateY(-50%);
+  z-index: 3;
+}
+.sm-canvas .excalidraw .shapes-section .App-toolbar-container {
+  grid-auto-flow: row;
+  justify-items: start;
+}
+.sm-canvas .excalidraw .shapes-section .App-toolbar {
+  width: auto;
+}
+.sm-canvas .excalidraw .shapes-section .App-toolbar > .Stack_horizontal {
+  grid-auto-flow: row;
+  justify-items: center;
+}
+.sm-canvas .excalidraw .shapes-section .App-toolbar__divider {
+  width: 1.5rem;
+  height: 1px;
+  margin: 0.25rem auto;
+}
+/* Hints (e.g. "Hold Shift…") would float oddly next to a vertical bar. */
+.sm-canvas .excalidraw .shapes-section .HintViewer {
+  display: none;
+}
+/* The "more tools" menu opens to the right of the bar instead of below it. */
+.sm-canvas .excalidraw .shapes-section .App-toolbar__extra-tools-dropdown {
+  left: calc(100% + 0.5rem);
+  right: auto;
+  top: auto;
+  bottom: 0;
+  margin-top: 0;
+}
+/* The shape properties panel sits to the right of the toolbar, not under it. */
+.sm-canvas .excalidraw .App-menu__left {
+  margin-left: 4rem;
+}
+/* Phone / narrow layout: Excalidraw's compact toolbar, also stood up on the left. */
+.sm-canvas .excalidraw .App-top-bar .App-toolbar-container {
+  grid-auto-flow: row;
+  justify-content: start;
+  justify-items: start;
+  /* Full canvas height with the bar centred in it. The box itself lets
+   * clicks through to the canvas; only the bar and buttons catch them. */
+  height: calc(100cqh - 2rem);
+  align-content: center;
+  pointer-events: none;
+}
+.sm-canvas .excalidraw .App-top-bar .App-toolbar--mobile,
+.sm-canvas .excalidraw .App-top-bar .mobile-misc-tools-container {
+  pointer-events: auto;
+}
+.sm-canvas .excalidraw .App-top-bar {
+  align-items: flex-start;
+}
+.sm-canvas .excalidraw .App-toolbar--mobile > .Stack_horizontal {
+  grid-auto-flow: row;
+  justify-items: center;
+}
+.sm-canvas .excalidraw .App-toolbar--mobile .App-toolbar__divider {
+  width: 1.5rem;
+  height: 1px;
+  margin: 0.25rem auto;
+}
+/* Short screens: tighter tool buttons so the bar clears the zoom controls. */
+@media (max-height: 820px) {
+  .sm-canvas .excalidraw .shapes-section .App-toolbar-container .ToolIcon__icon {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+/* Narrow screens: a slimmer title block. */
+@media (max-width: 900px) {
+  .sm-titleblock {
+    width: 210px;
+  }
+}
+/* Recenter button, styled like Excalidraw's own island buttons (Library). */
+.sm-canvas .excalidraw .sm-recenter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lg-button-size, 2.25rem);
+  height: var(--lg-button-size, 2.25rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-lg, 0.5rem);
+  background: var(--island-bg-color);
+  box-shadow: var(--shadow-island);
+  color: var(--icon-fill-color, currentColor);
+  cursor: pointer;
+  pointer-events: auto;
+  align-self: flex-start;
+}
+.sm-canvas .excalidraw--mobile .sm-recenter {
+  /* Phone layout: docked under the lock / hand buttons on the right. */
+  position: absolute;
+  top: calc(64px + 68px + 0.5rem);
+  right: -16px;
+  border-radius: 8px 0 0 8px;
+  box-shadow: none;
+}
+.sm-canvas .excalidraw .sm-recenter:hover {
+  background: var(--button-hover-bg, var(--island-bg-color));
+}
+
+/* ── Bottom bar, centred ─────────────────────────────────
+ * Zoom, undo/redo and the pen picker sit together in the middle of the
+ * bottom edge with a little space between each group. Help stays right. */
+.sm-canvas .excalidraw .layer-ui__wrapper__footer {
+  justify-content: center;
+  gap: 0.75rem;
+}
+.sm-canvas .excalidraw .layer-ui__wrapper__footer-left section {
+  gap: 0.75rem;
+}
+.sm-canvas .excalidraw .layer-ui__wrapper__footer-left .undo-redo-buttons {
+  margin: 0;
+}
+.sm-canvas .excalidraw .footer-center {
+  flex: 0 0 auto;
+  width: auto;
+  margin-inline-end: 0;
+}
+.sm-canvas .excalidraw .layer-ui__wrapper__footer-right {
+  position: absolute;
+  right: var(--editor-container-padding, 1rem);
+  bottom: 0;
+}
+/* Library opens from the header now. */
+.sm-canvas .excalidraw .default-sidebar-trigger,
+.sm-canvas .excalidraw .layer-ui__wrapper__top-right .sidebar-trigger__label-element {
+  display: none;
+}
+
+/* The ☰ menu moved to the top bar, so hide Excalidraw's own trigger on the board. */
+.sm-canvas .excalidraw .main-menu-trigger {
+  display: none;
+}
+
+/* ── Page-turn when switching board colour (see canvas/flip.ts) ── */
+.sm-flip {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  overflow: hidden;
+}
+.sm-flip > .sm-flip-page {
+  position: absolute !important;
+  inset: 0;
+  flex: none;
+}
+.sm-flip-fill {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+.sm-flip-flapwrap {
+  position: absolute;
+  inset: 0;
+}
+.sm-flip-flap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* Dog-eared bottom-left corner: pull it (or click it) to flip the board. */
+.sm-corner {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  cursor: grab;
+  touch-action: none;
+  background: transparent;
+  transform-origin: 0 100%;
+  transition:
+    transform 0.2s ease,
+    opacity 0.35s ease 0.1s;
+}
+/* Hidden while a page is turning; the new side's corner only appears once
+ * the old side is completely gone. */
+.sm-board:has(> .sm-flip) > .sm-corner {
+  opacity: 0;
+  transition: none;
+}
+.sm-board.sm-corner-instant > .sm-corner {
+  transition: none;
+}
+.sm-corner::before,
+.sm-corner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* What's underneath: the other side of the board, in the shadow of the curl. */
+.sm-corner::before {
+  background: linear-gradient(45deg, transparent 30%, rgb(0 0 0 / 0.35) 50%), var(--corner-back);
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+}
+/* The curled-up tip of the page, showing its back. It is lifted at an angle,
+ * so it is narrower than the gap it leaves. */
+.sm-corner::after {
+  background:
+    linear-gradient(45deg, rgb(0 0 0 / 0.2) 50%, rgb(255 255 255 / 0.22) 62%, transparent 75%),
+    var(--corner-back);
+  clip-path: polygon(0 0, 100% 100%, 65% 35%); /* same lift as the page turn (flip.ts) */
+}
+.sm-corner:hover,
+.sm-corner:focus-visible {
+  transform: scale(1.25);
+}
+.sm-corner:active {
+  cursor: grabbing;
+}
+/* While the corner is held, keep the grabbing hand over everything. */
+html.sm-grabbing,
+html.sm-grabbing * {
+  cursor: grabbing !important;
+}
+/* No "Scroll back to content" button: the recenter button does that job. */
+.sm-canvas .excalidraw .scroll-back-to-content {
+  display: none;
+}
+/* Until a freshly opened board is centred, show only the bare board colour;
+ * then the drawing, grid and rulers fade in already in place. */
+.sm-board > :not(.sm-corner) {
+  transition: opacity 0.3s ease;
+}
+.sm-board:not([data-centred]) > :not(.sm-corner) {
+  opacity: 0;
+}

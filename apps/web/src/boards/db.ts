@@ -1,0 +1,102 @@
+import Dexie, { type EntityTable } from 'dexie';
+import type { BinaryFiles } from '@excalidraw/excalidraw/types';
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
+import type { BoardTheme } from '../theme/blueprint';
+
+export interface BoardView {
+  scrollX: number;
+  scrollY: number;
+  zoom: number;
+}
+
+export interface Board {
+  id: string;
+  name: string;
+  theme: BoardTheme;
+  createdAt: number;
+  updatedAt: number;
+  elements: readonly ExcalidrawElement[];
+  files: BinaryFiles;
+  view?: BoardView;
+}
+
+export type BoardSummary = Pick<Board, 'id' | 'name' | 'theme' | 'createdAt' | 'updatedAt'> & {
+  elementCount: number;
+};
+
+class SketchmindDB extends Dexie {
+  boards!: EntityTable<Board, 'id'>;
+
+  constructor() {
+    super('sketchmind');
+    this.version(1).stores({ boards: '&id, updatedAt' });
+  }
+}
+
+export const db = new SketchmindDB();
+
+export const newBoardId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+
+/** An unsaved, empty board. It's only written to IndexedDB once something is drawn on it. */
+export function draftBoard(): Board {
+  const now = Date.now();
+  return {
+    id: newBoardId(),
+    name: 'Untitled board',
+    theme: 'blue',
+    createdAt: now,
+    updatedAt: now,
+    elements: [],
+    files: {},
+  };
+}
+
+export async function createBoard(
+  init: Partial<
+    Pick<Board, 'id' | 'name' | 'theme' | 'elements' | 'files' | 'createdAt' | 'view'>
+  > = {},
+): Promise<string> {
+  const now = Date.now();
+  const board: Board = {
+    id: init.id ?? newBoardId(),
+    name: init.name?.trim() || 'Untitled board',
+    theme: init.theme ?? 'blue',
+    createdAt: init.createdAt ?? now,
+    updatedAt: now,
+    elements: init.elements ?? [],
+    files: init.files ?? {},
+    ...(init.view ? { view: init.view } : {}),
+  };
+  await db.boards.add(board);
+  return board.id;
+}
+
+export const renameBoard = (id: string, name: string) =>
+  db.boards.update(id, { name: name.trim() || 'Untitled board', updatedAt: Date.now() });
+
+export const deleteBoard = (id: string) => db.boards.delete(id);
+
+export const setBoardTheme = (id: string, theme: BoardTheme) => db.boards.update(id, { theme });
+
+export const saveBoardScene = (
+  id: string,
+  elements: readonly ExcalidrawElement[],
+  files: BinaryFiles,
+) => db.boards.update(id, { elements, files, updatedAt: Date.now() });
+
+export const saveBoardView = (id: string, view: BoardView) => db.boards.update(id, { view });
+
+export async function listBoards(): Promise<BoardSummary[]> {
+  const boards = await db.boards.orderBy('updatedAt').reverse().toArray();
+  return boards.map((b) => ({
+    id: b.id,
+    name: b.name,
+    theme: b.theme,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
+    elementCount: b.elements.filter((e) => !e.isDeleted).length,
+  }));
+}
