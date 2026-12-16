@@ -1120,3 +1120,9 @@ html.sm-grabbing * {
 .sm-board:not([data-centred]) > :not(.sm-corner) {
   opacity: 0;
 }
+
+/* Selection outlines and handles. Excalidraw's default violet nearly vanishes on the
+   blue board, so there it's a bright yellow that stands apart from every pen colour. */
+.sm-board[data-board-theme='blue'] .excalidraw {
+  --color-selection: #ffee00;
+}

@@ -696,6 +696,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
         <div
           ref={boardRef}
           className="sm-board"
+          data-board-theme={theme}
           data-centred={centred || undefined}
           style={{ background: spec.background }}
         >
