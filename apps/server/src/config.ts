@@ -5,6 +5,8 @@ export interface ProviderSettings {
   apiKey?: string;
   model?: string;
   baseUrl?: string;
+  /** reasoning_effort for thinking models (Gemini only for now). */
+  reasoningEffort?: string;
 }
 
 export interface ServerConfig {
@@ -48,6 +50,8 @@ export function loadConfig(env: Env): ServerConfig {
         apiKey: env.GEMINI_API_KEY,
         model: env.GEMINI_MODEL,
         baseUrl: env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta/openai',
+        // "low" keeps Gemini's thinking short so answers start quickly. Set it empty to use the model default.
+        reasoningEffort: env.GEMINI_REASONING_EFFORT ?? 'low',
       },
       groq: {
         name: 'groq',
@@ -68,7 +72,7 @@ export function loadConfig(env: Env): ServerConfig {
         baseUrl: env.OLLAMA_BASE_URL ?? 'http://localhost:11434/v1',
       },
     },
-    timeoutMs: int(env.AI_TIMEOUT_MS, 20_000),
+    timeoutMs: int(env.AI_TIMEOUT_MS, 45_000),
     rateLimitPerMinute: int(env.RATE_LIMIT_PER_MINUTE, 10),
     rateLimitPerDay: int(env.RATE_LIMIT_PER_DAY, 200),
     maxNodes: int(env.MAX_NODES, 300),

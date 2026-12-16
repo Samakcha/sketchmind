@@ -31,7 +31,14 @@ export function buildProviders(
       continue;
     }
     if (name === 'gemini') {
-      out.push(new GeminiProvider({ apiKey: s.apiKey, model: s.model, baseUrl: s.baseUrl }));
+      out.push(
+        new GeminiProvider({
+          apiKey: s.apiKey,
+          model: s.model,
+          baseUrl: s.baseUrl,
+          ...(s.reasoningEffort ? { reasoningEffort: s.reasoningEffort } : {}),
+        }),
+      );
     } else {
       out.push(
         new OpenAICompatibleProvider({
@@ -40,8 +47,10 @@ export function buildProviders(
           model: s.model,
           baseUrl: s.baseUrl,
           supportsImages: false,
-          // Ollama's OpenAI endpoint supports json_object; so do Groq and OpenRouter.
-          supportsJsonMode: true,
+          // Groq's JSON mode rejects any reply it can't parse ("Failed to validate JSON")
+          // instead of returning it, so for Groq we ask for JSON in the prompt and let
+          // our own tolerant parser and retry handle it.
+          supportsJsonMode: name !== 'groq',
           ...(name === 'openrouter' ? { headers: { 'X-Title': APP_NAME } } : {}),
         }),
       );
