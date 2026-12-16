@@ -76,6 +76,9 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   const prefs = usePrefs();
   const [api, setApi] = useState<ExcalidrawAPI | null>(null);
   const [theme, setTheme] = useState<BoardTheme>(board.theme);
+  // The top bar and side panel switch colour only once a page turn has
+  // finished, so they lag behind `theme` (which the board itself follows).
+  const [chromeTheme, setChromeTheme] = useState<BoardTheme>(board.theme);
   const [name, setName] = useState(board.name);
   const [pen, setPen] = useState<string>(THEMES[board.theme].defaultPen.hex);
   const [selection, setSelection] = useState<SelectionInfo>({
@@ -357,10 +360,16 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     if (t === theme || isFlipping()) return;
     const flip = beginFlip(t);
     saveTheme(t);
-    if (!flip) return;
+    if (!flip) {
+      setChromeTheme(t);
+      return;
+    }
     afterPaint(() => {
       const done = reduceMotion() ? flip.fade() : flip.animate(flip.end, TURN_MS);
-      void done.then(() => flip.dispose());
+      void done.then(() => {
+        setChromeTheme(t);
+        flip.dispose();
+      });
     });
   };
 
@@ -404,7 +413,10 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       if (turn) {
         saveTheme(to);
         const left = 1 - f.progress / f.end;
-        void f.animate(f.end, Math.max(500, TURN_MS * left)).then(() => f.dispose());
+        void f.animate(f.end, Math.max(500, TURN_MS * left)).then(() => {
+          setChromeTheme(to);
+          f.dispose();
+        });
       } else {
         // Back to where it started: the page falls flat and the colour stays.
         void f.animate(REST, 500).then(() => {
@@ -543,7 +555,11 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   );
 
   return (
-    <div className="sm-app" data-theme={spec.excalidrawTheme} data-board={theme}>
+    <div
+      className="sm-app"
+      data-theme={THEMES[chromeTheme].excalidrawTheme}
+      data-board={chromeTheme}
+    >
       <header className="sm-header">
         <div className="flex min-w-0 items-center gap-2">
           <HeaderMenu items={menuItems} />
