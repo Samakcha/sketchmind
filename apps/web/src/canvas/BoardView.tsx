@@ -258,22 +258,6 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     [board.id, flush, paintViewport, pen],
   );
 
-  // A board opened for the first time (e.g. a sample) is zoomed to fit.
-  useEffect(() => {
-    if (!api || board.view || !board.elements.length) return;
-    const t = setTimeout(
-      () =>
-        api.scrollToContent(undefined, {
-          fitToViewport: true,
-          viewportZoomFactor: 0.8,
-          maxZoom: 1,
-        }),
-      50,
-    );
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api]);
-
   // Text sizes are measured with whatever font was loaded at the time; once
   // Excalidraw's hand-drawn font is ready, re-measure so labels aren't clipped.
   useEffect(() => {
@@ -489,26 +473,43 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
 
   // Bring the drawing back into the middle of the screen: fit everything on
   // the board, or on an empty board put the page origin in the centre.
-  const recenter = useCallback(() => {
-    if (!api) return;
-    if (api.getSceneElements().length) {
-      api.scrollToContent(undefined, {
-        fitToViewport: true,
-        viewportZoomFactor: 0.8,
-        maxZoom: 1,
-        animate: true,
+  const recenter = useCallback(
+    (animate = true) => {
+      if (!api) return;
+      if (api.getSceneElements().length) {
+        api.scrollToContent(undefined, {
+          fitToViewport: true,
+          viewportZoomFactor: 0.8,
+          maxZoom: 1,
+          animate,
+        });
+        return;
+      }
+      const { width, height } = api.getAppState();
+      api.updateScene({
+        appState: {
+          scrollX: width / 2,
+          scrollY: height / 2,
+          zoom: { value: 1 as NormalizedZoomValue },
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
       });
-      return;
-    }
-    const { width, height } = api.getAppState();
-    api.updateScene({
-      appState: {
-        scrollX: width / 2,
-        scrollY: height / 2,
-        zoom: { value: 1 as NormalizedZoomValue },
-      },
-      captureUpdate: CaptureUpdateAction.NEVER,
+    },
+    [api],
+  );
+
+  // Every time a board opens (including a page refresh) it starts centred:
+  // the board stays hidden until it has been centred, then fades in, so the
+  // view never visibly jumps into place.
+  const [centred, setCentred] = useState(false);
+  useEffect(() => {
+    if (!api) return;
+    const raf = requestAnimationFrame(() => {
+      recenter(false);
+      requestAnimationFrame(() => setCentred(true));
     });
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
   const [clearOpen, setClearOpen] = useState(false);
@@ -634,7 +635,12 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       </header>
 
       <div className="sm-body">
-        <div ref={boardRef} className="sm-board" style={{ background: spec.background }}>
+        <div
+          ref={boardRef}
+          className="sm-board"
+          data-centred={centred || undefined}
+          style={{ background: spec.background }}
+        >
           <Rulers ref={rulersRef} ink={spec.ink} background={spec.background} />
           <button
             type="button"
@@ -677,7 +683,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
                       onEditName={() => setSettingsOpen(true)}
                     />
                   )}
-                  <RecenterButton onClick={recenter} />
+                  <RecenterButton onClick={() => recenter()} />
                 </>
               )}
             >

@@ -15,6 +15,8 @@
   #root {
     height: 100%;
     margin: 0;
+    /* The app fills the window; nothing should ever make the page scroll. */
+    overflow: hidden;
   }
   body {
     font-family:
@@ -866,25 +868,15 @@ html.sm-grabbing,
 html.sm-grabbing * {
   cursor: grabbing !important;
 }
-/* "Scroll back to content" sits at the top centre of the board, not the bottom. */
+/* No "Scroll back to content" button: the recenter button does that job. */
 .sm-canvas .excalidraw .scroll-back-to-content {
-  top: var(--editor-container-padding, 1rem);
-  bottom: auto;
-  /* Centred, but nudged left when the board is narrow so it never runs
-   * into the title block and recenter button on the right (~420px). */
-  left: min(50%, calc(100% - 420px));
+  display: none;
 }
-.sm-canvas .excalidraw--mobile .scroll-back-to-content {
-  left: 50%;
+/* Until a freshly opened board is centred, show only the bare board colour;
+ * then the drawing, grid and rulers fade in already in place. */
+.sm-board > :not(.sm-corner) {
+  transition: opacity 0.3s ease;
 }
-/* After a page turn the top bar and side panel ease into their new colours
- * (BoardView adds .sm-theming for that moment only, so hovers stay snappy). */
-.sm-app.sm-theming,
-.sm-app.sm-theming :where(.sm-header, .sm-header *, .sm-panel, .sm-panel *) {
-  transition:
-    background-color 0.6s ease,
-    color 0.6s ease,
-    border-color 0.6s ease,
-    fill 0.6s ease,
-    box-shadow 0.6s ease !important;
+.sm-board:not([data-centred]) > :not(.sm-corner) {
+  opacity: 0;
 }
