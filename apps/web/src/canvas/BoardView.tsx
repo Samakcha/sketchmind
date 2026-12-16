@@ -39,7 +39,7 @@ import {
 } from '../boards/db';
 import { setPrefs, usePrefs } from '../prefs';
 import { SettingsDialog } from '../settings/SettingsDialog';
-import { snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
+import { keepOnTheme, snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
 import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
 import { EditableTitle } from './EditableTitle';
 import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from './flip';
@@ -198,6 +198,10 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     };
   }, [flush]);
 
+  // True while the pen tool is in use or only pen strokes are selected: then
+  // Excalidraw's own colour pickers are hidden and only the pen bar applies.
+  const [penOnly, setPenOnly] = useState(false);
+
   // ── onChange: save, keep pens on-theme, track selection ─────────────────
   const lastSelKey = useRef('');
   const onChange = useCallback(
@@ -233,6 +237,10 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       const selected = live.filter(
         (e) => selectedIds.includes(e.id) && !('containerId' in e && e.containerId),
       );
+      const nowPenOnly =
+        appState.activeTool.type === 'freedraw' ||
+        (selected.length > 0 && selected.every((e) => e.type === 'freedraw'));
+      setPenOnly((p) => (p === nowPenOnly ? p : nowPenOnly));
       const busy =
         appState.selectedElementsAreBeingDragged ||
         appState.isResizing ||
@@ -280,7 +288,10 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     };
   }, [api]);
 
-  // Keep every stroke on one of the theme's pens (also catches pasted content).
+  const lastPen = useRef('');
+  // The pen (freehand drawing) only ever uses the board's three pen colours;
+  // shapes keep any colour, except that our pen colours are swapped to suit
+  // the board (also catches pasted content).
   useEffect(() => {
     if (!api) return;
     const enforce = () => {
@@ -290,13 +301,27 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       const next = els.map((el) => {
         if (el.isDeleted || el.type === 'image' || el.type === 'frame' || el.type === 'magicframe')
           return el;
-        const snapped = snapToPen(el.strokeColor, t);
+        const snapped =
+          el.type === 'freedraw' ? snapToPen(el.strokeColor, t) : keepOnTheme(el.strokeColor, t);
         if (snapped === el.strokeColor) return el;
         changed = true;
         return newElementWith(el, { strokeColor: snapped });
       });
-      const curPen = api.getAppState().currentItemStrokeColor;
-      const snappedPen = snapToPen(curPen, t);
+      const app = api.getAppState();
+      const curPen = app.currentItemStrokeColor;
+      const pens = THEMES[t].pens;
+      if (pens.some((p) => p.hex === curPen)) lastPen.current = curPen;
+      // Picking the pen after using another colour on shapes goes back to
+      // the last pen colour used, rather than the nearest one.
+      const back = pens.some((p) => p.hex === lastPen.current)
+        ? lastPen.current
+        : snapToPen(curPen, t);
+      const snappedPen =
+        app.activeTool.type === 'freedraw'
+          ? pens.some((p) => p.hex === curPen)
+            ? curPen
+            : back
+          : keepOnTheme(curPen, t);
       if (changed || snappedPen !== curPen) {
         api.updateScene({
           ...(changed ? { elements: next } : {}),
@@ -307,10 +332,13 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     };
     enforce();
     let lastVersion = -1;
-    return api.onChange((elements) => {
+    let lastTool = '';
+    return api.onChange((elements, appState) => {
       const v = getSceneVersion(elements);
-      if (v !== lastVersion) {
+      const tool = appState.activeTool.type;
+      if (v !== lastVersion || tool !== lastTool) {
         lastVersion = v;
+        lastTool = tool;
         enforce();
       }
     });
@@ -656,7 +684,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
               }
             }}
           />
-          <div className="sm-canvas" style={{ inset: RULER }}>
+          <div className="sm-canvas" data-pen-only={penOnly || undefined} style={{ inset: RULER }}>
             <div ref={gridRef} className="sm-grid" style={{ ['--grid-ink' as string]: spec.ink }} />
             <Excalidraw
               excalidrawAPI={setApi}

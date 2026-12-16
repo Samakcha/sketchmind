@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PENS, snapToPen } from '../theme/blueprint';
+import { keepOnTheme, PENS, snapToPen } from '../theme/blueprint';
 
 describe('snapToPen', () => {
   it('keeps colours that are already allowed', () => {
@@ -28,5 +28,18 @@ describe('snapToPen', () => {
   it('keeps the shared orange pen on both boards', () => {
     expect(snapToPen(PENS.orange.hex, 'blue')).toBe(PENS.orange.hex);
     expect(snapToPen(PENS.orange.hex, 'black')).toBe(PENS.orange.hex);
+  });
+});
+
+describe('keepOnTheme', () => {
+  it('leaves any non-pen colour on shapes alone', () => {
+    expect(keepOnTheme('#e03131', 'blue')).toBe('#e03131');
+    expect(keepOnTheme('#e03131', 'black')).toBe('#e03131');
+  });
+
+  it('swaps the pen colours that do not belong on the board', () => {
+    expect(keepOnTheme(PENS.black.hex, 'black')).toBe(PENS.blue.hex);
+    expect(keepOnTheme(PENS.blue.hex, 'blue')).toBe(PENS.black.hex);
+    expect(keepOnTheme(PENS.orange.hex, 'black')).toBe(PENS.orange.hex);
   });
 });

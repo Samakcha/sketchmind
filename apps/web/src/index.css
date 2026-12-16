@@ -616,20 +616,24 @@
 .sm-canvas .excalidraw .layer-ui__wrapper {
   background: transparent;
 }
-/* Colours come only from our pen bar at the bottom: hide Excalidraw's stroke
- * colour picker (top picks start with #1e1e1e), its background/fill colour
- * picker (starts with transparent) and the fill-style buttons that go with it. */
-.sm-canvas
+/* The pen only uses the board's pen colours (the pen bar at the bottom). While
+ * the pen tool is in use, or only pen strokes are selected, hide Excalidraw's
+ * stroke colour picker (top picks start with #1e1e1e), its background colour
+ * picker (starts with transparent) and the fill-style buttons. Shapes keep
+ * every colour option. */
+.sm-canvas[data-pen-only]
   .excalidraw
   h3:has(+ div > .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
-.sm-canvas .excalidraw div:has(> .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
-.sm-canvas
+.sm-canvas[data-pen-only]
+  .excalidraw
+  div:has(> .color-picker-container [data-testid='color-top-pick-#1e1e1e']),
+.sm-canvas[data-pen-only]
   .excalidraw
   h3:has(+ div > .color-picker-container [data-testid='color-top-pick-transparent']),
-.sm-canvas
+.sm-canvas[data-pen-only]
   .excalidraw
   div:has(> .color-picker-container [data-testid='color-top-pick-transparent']),
-.sm-canvas .excalidraw fieldset:has([data-testid='fill-hachure']) {
+.sm-canvas[data-pen-only] .excalidraw fieldset:has([data-testid='fill-hachure']) {
   display: none;
 }
 

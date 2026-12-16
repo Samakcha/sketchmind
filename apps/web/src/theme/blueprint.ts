@@ -80,3 +80,13 @@ export function snapToPen(color: string, theme: BoardTheme): string {
   const dark = spec.pens.find((p) => p.id === 'black' || p.id === 'blue')!;
   return light ? PENS.white.hex : dark.hex;
 }
+
+/**
+ * For shapes, which may use any colour: only our own pen colours are adjusted,
+ * so a pen colour that doesn't belong on this board is swapped (black on
+ * blue becomes blue on black and back). Every other colour is left alone.
+ */
+export function keepOnTheme(color: string, theme: BoardTheme): string {
+  const isPen = Object.values(PENS).some((p) => p.hex === color);
+  return isPen ? snapToPen(color, theme) : color;
+}
