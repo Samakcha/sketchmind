@@ -74,6 +74,7 @@ export function QuickSummary(props: Props) {
       <div className="sm-qs-anchor">
         <motion.div
           layout
+          layoutDependency={open}
           className="sm-qs-morph"
           data-open={open || undefined}
           style={{ borderRadius: open ? 18 : 8 }}
@@ -82,6 +83,7 @@ export function QuickSummary(props: Props) {
           <div className="sm-qs-head">
             <motion.button
               layout="position"
+              layoutDependency={open}
               transition={{ layout: open ? MORPH_OPEN : MORPH_CLOSE }}
               type="button"
               className="sm-btn-ghost sm-qs-trigger"
@@ -137,6 +139,7 @@ export function QuickSummary(props: Props) {
               <motion.div
                 key="body"
                 layout="position"
+                layoutDependency={open}
                 className="sm-qs-body"
                 role="dialog"
                 aria-label="Board summary"

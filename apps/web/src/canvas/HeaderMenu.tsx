@@ -71,6 +71,7 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
       </span>
       <motion.div
         layout
+        layoutDependency={open}
         className="sm-menu-morph"
         data-open={open || undefined}
         style={{ borderRadius: open ? 16 : 8 }}
@@ -78,6 +79,7 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
       >
         <motion.button
           layout="position"
+          layoutDependency={open}
           transition={{ layout: open ? MORPH_OPEN : MORPH_CLOSE }}
           type="button"
           className="sm-btn-ghost sm-menu-trigger"
@@ -94,6 +96,7 @@ export function HeaderMenu({ items }: { items: (MenuItem | null)[] }) {
             <motion.div
               key="list"
               layout="position"
+              layoutDependency={open}
               className="sm-menu-list"
               role="menu"
               initial={{ opacity: 0 }}
