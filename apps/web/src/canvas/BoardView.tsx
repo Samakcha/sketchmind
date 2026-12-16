@@ -53,6 +53,7 @@ import { EditableTitle } from './EditableTitle';
 import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from './flip';
 import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
 import { PenPicker } from './PenPicker';
+import { GridSwitch } from './GridSwitch';
 import { RecenterButton } from './RecenterButton';
 import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
 import { TitleBlock } from './TitleBlock';
@@ -764,7 +765,12 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
             }}
           />
           <div className="sm-canvas" data-pen-only={penOnly || undefined} style={{ inset: RULER }}>
-            <div ref={gridRef} className="sm-grid" style={{ ['--grid-ink' as string]: spec.ink }} />
+            <div
+              ref={gridRef}
+              className="sm-grid"
+              data-hidden={!prefs.showGrid || undefined}
+              style={{ ['--grid-ink' as string]: spec.ink }}
+            />
             <Excalidraw
               excalidrawAPI={setApi}
               initialData={initialData}
@@ -799,6 +805,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
               <MainMenu />
               <Footer>
                 <PenPicker pens={spec.pens} active={pen} onPick={pickPen} />
+                <GridSwitch on={prefs.showGrid} onChange={(showGrid) => setPrefs({ showGrid })} />
               </Footer>
             </Excalidraw>
             {fab && !prefs.panelOpen && (

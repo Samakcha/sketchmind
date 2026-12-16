@@ -178,6 +178,7 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
+    transition: opacity 0.3s ease;
     --grid-small: 20px;
     --grid-big: 100px;
     --grid-x: 0px;
@@ -232,6 +233,9 @@
   }
 
   /* ── Pen picker (Excalidraw footer) ──────────────────── */
+  .sm-grid[data-hidden] {
+    opacity: 0;
+  }
   .sm-pens {
     display: flex;
     align-items: center;
@@ -242,6 +246,46 @@
     box-shadow: var(--shadow-island);
     font-size: 12px;
     color: var(--text-primary-color, #1b1b1f);
+  }
+  .sm-gridswitch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 8px;
+    padding: 6px 10px !important;
+    border-radius: 10px;
+    background: var(--island-bg-color, #fff) !important;
+    box-shadow: var(--shadow-island);
+    font-size: 12px;
+    color: var(--text-primary-color, #1b1b1f);
+  }
+  .sm-gridswitch-label {
+    opacity: 0.7;
+  }
+  .sm-switch {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgb(127 127 127 / 0.35);
+    transition: background-color 0.2s;
+  }
+  .sm-switch[data-on] {
+    background: #1e5fd8;
+  }
+  .sm-switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .sm-switch[data-on] .sm-switch-knob {
+    transform: translateX(12px);
   }
   .sm-pens-label {
     padding: 0 6px;

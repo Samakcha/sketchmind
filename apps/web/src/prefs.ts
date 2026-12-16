@@ -9,6 +9,8 @@ export interface Prefs {
   showProvider: boolean;
   /** Which tab of the AI panel is showing. */
   panelTab: 'actions' | 'chat';
+  /** Grid lines on the board (the rulers always show). */
+  showGrid: boolean;
 }
 
 const KEY = 'sketchmind:prefs';
@@ -19,6 +21,7 @@ const DEFAULTS: Prefs = {
   panelOpen: typeof window === 'undefined' || window.innerWidth > 768,
   showProvider: true,
   panelTab: 'actions',
+  showGrid: true,
 };
 
 function read(): Prefs {
