@@ -41,7 +41,14 @@ import {
 import { setPrefs, usePrefs } from '../prefs';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { keepOnTheme, snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
-import { captureGraph, focusShortIds, insertNote, type ExcalidrawAPI } from './canvasOps';
+import {
+  captureGraph,
+  captureWholeBoard,
+  focusShortIds,
+  insertNote,
+  type ExcalidrawAPI,
+} from './canvasOps';
+import { QuickSummary } from './QuickSummary';
 import { EditableTitle } from './EditableTitle';
 import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from './flip';
 import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
@@ -105,6 +112,8 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [boardsOpen, setBoardsOpen] = useState(false);
   const ai = useAI();
+  // The top bar's quick summary runs separately from the panel's actions.
+  const brief = useAI();
   const chat = useChat(board.id);
 
   const spec = THEMES[theme];
@@ -507,6 +516,21 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     [api, chat, prefs.mode, name],
   );
 
+  const runBrief = useCallback(() => {
+    if (api) void brief.start('brief', captureWholeBoard(api), prefs.mode);
+  }, [api, brief, prefs.mode]);
+
+  const summarizeInChat = useCallback(() => {
+    if (!api) return;
+    setPrefs({ panelOpen: true, panelTab: 'chat' });
+    void chat.send(
+      'Summarize this whole board in detail, section by section.',
+      captureWholeBoard(api),
+      prefs.mode,
+      name,
+    );
+  }, [api, chat, prefs.mode, name]);
+
   const focus = useCallback(
     (refs: Record<string, string>, ids: string[]) => api && focusShortIds(api, refs, ids),
     [api],
@@ -687,6 +711,16 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
               </button>
             ))}
           </div>
+          <QuickSummary
+            run={brief.run}
+            enabled={selection.boardHasContent}
+            showProvider={prefs.showProvider}
+            onRun={runBrief}
+            onCancel={brief.cancel}
+            onFocus={focus}
+            onInsert={insert}
+            onSummarizeInChat={summarizeInChat}
+          />
           <button
             type="button"
             className="sm-btn-ghost"

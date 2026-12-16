@@ -23,6 +23,11 @@ export function captureGraph(api: ExcalidrawAPI): BoardGraph {
   return selectionToGraph(api.getSceneElements(), selectedIdsOf(api));
 }
 
+/** Snapshot the whole board as a graph, ignoring the selection. */
+export function captureWholeBoard(api: ExcalidrawAPI): BoardGraph {
+  return selectionToGraph(api.getSceneElements(), new Set());
+}
+
 /** Select the elements behind these short ids and zoom to them. Colours are never changed. */
 export function focusShortIds(
   api: ExcalidrawAPI,

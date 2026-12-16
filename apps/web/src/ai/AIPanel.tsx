@@ -5,7 +5,7 @@ import { EASE } from '../ui/motion';
 import { ChatView } from './ChatView';
 import { AnswerMarkdown, ErrorBox } from './Markdown';
 import { Thinking, THINKING_PHRASES } from './Thinking';
-import { ACTION_LABELS, type AIRun } from './useAI';
+import { ACTION_LABELS, PANEL_ACTIONS, type AIRun } from './useAI';
 import type { ChatTurn } from './useChat';
 
 export interface SelectionInfo {
@@ -74,6 +74,7 @@ const ACTION_HINT: Record<AIAction, string> = {
   summarize: 'TL;DR plus a few bullets',
   explain: 'Walk through the arrows step by step',
   find_gaps: 'Missing branches, dead ends, loose arrows',
+  brief: 'A few bullets',
 };
 
 const SEVERITY_DOT: Record<Issue['severity'], string> = {
@@ -216,7 +217,7 @@ export function AIPanel(props: Props) {
                     </div>
 
                     <div className="grid gap-2">
-                      {(Object.keys(ACTION_LABELS) as AIAction[]).map((a) => (
+                      {PANEL_ACTIONS.map((a) => (
                         <button
                           key={a}
                           type="button"

@@ -9,6 +9,7 @@ export const THINKING_PHRASES: Record<AIAction | 'chat', string[]> = {
   summarize: ['Reading your board…', 'Picking out the main ideas…', 'Writing it up…'],
   explain: ['Finding where it starts…', 'Following the arrows…', 'Tracing each branch…'],
   find_gaps: ['Checking every branch…', 'Looking for dead ends…', 'Looking for loose arrows…'],
+  brief: ['Reading your board…', 'Picking out what matters…', 'Boiling it down…'],
   chat: ['Reading your board…', 'Thinking it through…', 'Putting an answer together…'],
 };
 

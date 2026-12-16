@@ -32,7 +32,11 @@ export const ACTION_LABELS: Record<AIAction, string> = {
   summarize: 'Summarize',
   explain: 'Explain the flow',
   find_gaps: 'Find gaps',
+  brief: 'Quick summary',
 };
+
+/** The actions with a button in the AI panel (the quick summary lives in the top bar). */
+export const PANEL_ACTIONS: AIAction[] = ['summarize', 'explain', 'find_gaps'];
 
 export function useAI() {
   const [run, setRun] = useState<AIRun | null>(null);

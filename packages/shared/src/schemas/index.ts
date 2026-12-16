@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NODE_KINDS } from '../graph/types';
 
-export const AI_ACTIONS = ['summarize', 'explain', 'find_gaps'] as const;
+export const AI_ACTIONS = ['summarize', 'explain', 'find_gaps', 'brief'] as const;
 export type AIAction = (typeof AI_ACTIONS)[number];
 
 export const PRESET_MODES = ['general', 'student', 'developer', 'product'] as const;
@@ -148,4 +148,22 @@ export function parseFindGaps(
     return { ok: false, error: `JSON does not match the schema: ${msg}` };
   }
   return { ok: true, value: parsed.data };
+}
+
+/** Last line the model writes in a brief when the board holds more than 6 bullets can cover. */
+export const BRIEF_MORE_MARKER = 'MORE';
+
+/**
+ * Split a (possibly still streaming) brief into the bullets to show and whether the
+ * model said there's more. A half-written marker on the last line is hidden too.
+ */
+export function parseBrief(raw: string): { text: string; more: boolean } {
+  const lines = raw.replace(/\s+$/, '').split('\n');
+  let more = false;
+  const last = lines[lines.length - 1]?.trim() ?? '';
+  if (last && BRIEF_MORE_MARKER.startsWith(last.replace(/[*_`.]/g, ''))) {
+    more = last.replace(/[*_`.]/g, '') === BRIEF_MORE_MARKER;
+    lines.pop();
+  }
+  return { text: lines.join('\n').trimEnd(), more };
 }
