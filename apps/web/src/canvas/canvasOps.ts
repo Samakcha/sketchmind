@@ -24,8 +24,12 @@ export function captureGraph(api: ExcalidrawAPI): BoardGraph {
 }
 
 /** Select the elements behind these short ids and zoom to them. Colours are never changed. */
-export function focusShortIds(api: ExcalidrawAPI, graph: BoardGraph, shortIds: string[]) {
-  const ids = new Set(shortIds.map((s) => graph.refs[s]).filter((x): x is string => !!x));
+export function focusShortIds(
+  api: ExcalidrawAPI,
+  refs: Record<string, string>,
+  shortIds: string[],
+) {
+  const ids = new Set(shortIds.map((s) => refs[s]).filter((x): x is string => !!x));
   const elements = api.getSceneElements().filter((el) => ids.has(el.id));
   if (!elements.length) {
     api.setToast({

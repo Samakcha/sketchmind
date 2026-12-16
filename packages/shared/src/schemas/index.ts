@@ -79,6 +79,28 @@ export const AIRequestSchema = z.object({
 });
 export type AIRequest = z.input<typeof AIRequestSchema>;
 
+/** Limits for the assistant chat. The server trims older turns to fit its own budget. */
+export const CHAT_LIMITS = { maxMessages: 40, maxMessageChars: 8000, maxBoardName: 120 } as const;
+
+export const ChatMessageSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().min(1).max(CHAT_LIMITS.maxMessageChars),
+});
+export type ChatMessage = z.infer<typeof ChatMessageSchema>;
+
+export const ChatRequestSchema = z.object({
+  mode: z.enum(PRESET_MODES).default('general'),
+  graph: BoardGraphSchema,
+  /** Conversation so far, oldest first; the last one is the user's new question. */
+  messages: z
+    .array(ChatMessageSchema)
+    .min(1)
+    .max(CHAT_LIMITS.maxMessages)
+    .refine((m) => m[m.length - 1]?.role === 'user', 'The last message must be from the user.'),
+  boardName: z.string().max(CHAT_LIMITS.maxBoardName).optional(),
+});
+export type ChatRequest = z.input<typeof ChatRequestSchema>;
+
 /**
  * Events the server streams back (Server-Sent Events over a POST response).
  * `event:` is the key below, `data:` is the JSON payload.

@@ -1,8 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import type { AIAction, BoardGraph, Issue, PresetMode } from '@sketchmind/shared';
+import { useState } from 'react';
+import type { AIAction, Issue, PresetMode } from '@sketchmind/shared';
+import { motion } from 'motion/react';
+import { EASE } from '../ui/motion';
+import { ChatView } from './ChatView';
+import { AnswerMarkdown, ErrorBox } from './Markdown';
 import { ACTION_LABELS, type AIRun } from './useAI';
+import type { ChatTurn } from './useChat';
 
 export interface SelectionInfo {
   /** Selected items, not counting labels inside shapes. 0 = whole board. */
@@ -20,10 +23,27 @@ interface Props {
   showProvider: boolean;
   onAction: (action: AIAction) => void;
   onCancel: () => void;
-  onFocus: (graph: BoardGraph, shortIds: string[]) => void;
+  onFocus: (refs: Record<string, string>, shortIds: string[]) => void;
   onInsert: (text: string) => void;
   onOpenSettings: () => void;
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
+  chat: {
+    turns: ChatTurn[];
+    loaded: boolean;
+    busy: boolean;
+    cancel: () => void;
+    clear: () => void;
+  };
+  onAsk: (question: string) => void;
 }
+
+export type PanelTab = 'actions' | 'chat';
+
+const TABS: { id: PanelTab; label: string }[] = [
+  { id: 'actions', label: 'Actions' },
+  { id: 'chat', label: 'Chat' },
+];
 
 const MODE_LABEL: Record<PresetMode, string> = {
   general: 'General',
@@ -54,7 +74,7 @@ function issuesToMarkdown(run: AIRun): string {
 }
 
 export function AIPanel(props: Props) {
-  const { open, onClose, selection, run, mode, showProvider } = props;
+  const { open, onClose, selection, run, mode, showProvider, tab, chat } = props;
   const [copied, setCopied] = useState(false);
   const busy = run?.status === 'loading' || run?.status === 'streaming';
   const scopeText =
@@ -107,56 +127,98 @@ export function AIPanel(props: Props) {
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
-        {!selection.boardHasContent ? (
-          <EmptyState />
-        ) : (
-          <>
-            <div className="mb-3 flex items-center gap-2 text-[13px]">
-              <span
-                className={`inline-block h-2 w-2 rounded-full ${selection.count ? 'bg-sky-500' : 'bg-slate-400'}`}
+      <div className="sm-tabs" role="tablist" aria-label="AI panel sections">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className="sm-tab"
+            onClick={() => props.onTab(t.id)}
+          >
+            {tab === t.id && (
+              <motion.span
+                layoutId="sm-tab-pill"
+                className="sm-tab-pill"
+                transition={{ duration: 0.3, ease: EASE }}
               />
-              <span className="font-medium">{scopeText}</span>
-              {selection.count === 0 && (
-                <span className="text-slate-500 dark:text-slate-400">· select shapes to focus</span>
-              )}
-            </div>
-
-            <div className="grid gap-2">
-              {(Object.keys(ACTION_LABELS) as AIAction[]).map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  className="sm-action"
-                  disabled={busy}
-                  onClick={() => props.onAction(a)}
-                >
-                  <span className="font-medium">
-                    {ACTION_LABELS[a]}
-                    {selection.count === 0 && a === 'summarize' ? ' whole board' : ''}
-                  </span>
-                  <span className="text-[12px] text-slate-500 dark:text-slate-400">
-                    {ACTION_HINT[a]}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {run && <RunView {...props} run={run} busy={busy} showProvider={showProvider} />}
-
-            {canUseOutput && (
-              <div className="mt-3 flex gap-2">
-                <button type="button" className="sm-btn" onClick={copy}>
-                  {copied ? 'Copied ✓' : 'Copy'}
-                </button>
-                <button type="button" className="sm-btn" onClick={() => props.onInsert(output)}>
-                  Insert on board
-                </button>
-              </div>
             )}
-          </>
-        )}
+            <span className="relative">
+              {t.label}
+              {t.id === 'chat' && chat.busy && tab !== 'chat' && <span className="sm-tab-dot" />}
+            </span>
+          </button>
+        ))}
       </div>
+
+      {tab === 'chat' ? (
+        <ChatView
+          turns={chat.turns}
+          loaded={chat.loaded}
+          busy={chat.busy}
+          selectionCount={selection.count}
+          showProvider={showProvider}
+          onSend={props.onAsk}
+          onCancel={chat.cancel}
+          onClear={chat.clear}
+          onFocus={props.onFocus}
+          onInsert={props.onInsert}
+        />
+      ) : (
+        <div className="flex-1 overflow-y-auto px-4 py-3">
+          {!selection.boardHasContent ? (
+            <EmptyState />
+          ) : (
+            <>
+              <div className="mb-3 flex items-center gap-2 text-[13px]">
+                <span
+                  className={`inline-block h-2 w-2 rounded-full ${selection.count ? 'bg-sky-500' : 'bg-slate-400'}`}
+                />
+                <span className="font-medium">{scopeText}</span>
+                {selection.count === 0 && (
+                  <span className="text-slate-500 dark:text-slate-400">
+                    · select shapes to focus
+                  </span>
+                )}
+              </div>
+
+              <div className="grid gap-2">
+                {(Object.keys(ACTION_LABELS) as AIAction[]).map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    className="sm-action"
+                    disabled={busy}
+                    onClick={() => props.onAction(a)}
+                  >
+                    <span className="font-medium">
+                      {ACTION_LABELS[a]}
+                      {selection.count === 0 && a === 'summarize' ? ' whole board' : ''}
+                    </span>
+                    <span className="text-[12px] text-slate-500 dark:text-slate-400">
+                      {ACTION_HINT[a]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {run && <RunView {...props} run={run} busy={busy} showProvider={showProvider} />}
+
+              {canUseOutput && (
+                <div className="mt-3 flex gap-2">
+                  <button type="button" className="sm-btn" onClick={copy}>
+                    {copied ? 'Copied ✓' : 'Copy'}
+                  </button>
+                  <button type="button" className="sm-btn" onClick={() => props.onInsert(output)}>
+                    Insert on board
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </aside>
   );
 }
@@ -194,13 +256,13 @@ function RunView({
       </div>
 
       {run.action === 'find_gaps' ? (
-        <IssueList run={run} onFocus={(ids) => onFocus(run.graph, ids)} />
+        <IssueList run={run} onFocus={(ids) => onFocus(run.graph.refs, ids)} />
       ) : (
         run.text && (
           <AnswerMarkdown
             text={run.text}
-            graph={run.graph}
-            onFocus={(ids) => onFocus(run.graph, ids)}
+            labelOf={(id) => run.graph.nodes.find((n) => n.shortId === id)?.label}
+            onFocus={(ids) => onFocus(run.graph.refs, ids)}
           />
         )
       )}
@@ -222,23 +284,6 @@ function RunView({
         </p>
       )}
     </section>
-  );
-}
-
-function ErrorBox({ error }: { error: NonNullable<AIRun['error']> }) {
-  const rate = error.code === 'rate_limited';
-  return (
-    <div
-      role="alert"
-      className={`mt-3 rounded-lg px-3 py-2 text-[13px] ${
-        rate
-          ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'
-          : 'bg-red-100 text-red-900 dark:bg-red-500/15 dark:text-red-200'
-      }`}
-    >
-      <p className="font-medium">{rate ? '⏳ Rate limit reached' : 'Something went wrong'}</p>
-      <p className="mt-0.5">{error.message}</p>
-    </div>
   );
 }
 
@@ -281,51 +326,5 @@ function IssueList({ run, onFocus }: { run: AIRun; onFocus: (ids: string[]) => v
       </ul>
       {run.overall && <p className="mt-3 text-[13px] italic">{run.overall}</p>}
     </>
-  );
-}
-
-/** Markdown where [n3]-style refs become chips that select the node on the canvas. */
-function AnswerMarkdown({
-  text,
-  graph,
-  onFocus,
-}: {
-  text: string;
-  graph: BoardGraph;
-  onFocus: (ids: string[]) => void;
-}) {
-  const md = useMemo(() => text.replace(/\[((?:n|a|g)\d+)\](?!\()/g, '[$1](#ref-$1)'), [text]);
-  const labelOf = (id: string) => graph.nodes.find((n) => n.shortId === id)?.label;
-  return (
-    <div className="sm-markdown">
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ href, children }: { href?: string; children?: ReactNode }) => {
-            if (href?.startsWith('#ref-')) {
-              const id = href.slice(5);
-              const label = labelOf(id);
-              return (
-                <button
-                  type="button"
-                  className="sm-ref"
-                  onClick={() => onFocus([id])}
-                  title={label ? `Show “${label}” on the board` : 'Show on the board'}
-                >
-                  {id}
-                </button>
-              );
-            }
-            return (
-              <a href={href} target="_blank" rel="noreferrer">
-                {children}
-              </a>
-            );
-          },
-        }}
-      >
-        {md}
-      </Markdown>
-    </div>
   );
 }

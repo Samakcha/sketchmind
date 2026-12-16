@@ -38,6 +38,17 @@ pen colours that contrast with it: white or black on blue, and blue or white on 
 - Settings: your name (shown in the title block), "I'm using this for…" (General, Student, Developer,
   Product / team), and a data and privacy note.
 
+## Assistant chat (Phase 2)
+
+- The AI panel has two tabs: **Actions** (the three buttons above) and **Chat**.
+- In Chat you can ask anything about the board. The question goes with the current selection, or the whole
+  board when nothing is selected; the line above the input says which. Answers stream in, cite shapes as
+  chips you can click, and can be copied or inserted on the board.
+- Each board keeps its own conversation in IndexedDB, next to the board. Deleting a board deletes its chat,
+  and **Clear chat** empties it.
+- The server route is `POST /api/chat`. It uses the same provider chain, rate limits and size limits as
+  `/api/ai`, sends the newest turns that fit in about 24,000 characters, and is not cached.
+
 ## Project layout
 
 ```

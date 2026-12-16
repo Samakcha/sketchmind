@@ -25,9 +25,10 @@ import type {
   ExcalidrawInitialDataState,
   NormalizedZoomValue,
 } from '@excalidraw/excalidraw/types';
-import type { AIAction, BoardGraph } from '@sketchmind/shared';
+import type { AIAction } from '@sketchmind/shared';
 import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
 import { useAI } from '../ai/useAI';
+import { useChat } from '../ai/useChat';
 import { BoardsModal } from '../boards/BoardList';
 import {
   createBoard,
@@ -104,6 +105,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [boardsOpen, setBoardsOpen] = useState(false);
   const ai = useAI();
+  const chat = useChat(board.id);
 
   const spec = THEMES[theme];
   const themeRef = useRef(theme);
@@ -490,8 +492,16 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     [api, ai, prefs.mode],
   );
 
+  const ask = useCallback(
+    (question: string) => {
+      if (!api) return;
+      void chat.send(question, captureGraph(api), prefs.mode, name);
+    },
+    [api, chat, prefs.mode, name],
+  );
+
   const focus = useCallback(
-    (graph: BoardGraph, ids: string[]) => api && focusShortIds(api, graph, ids),
+    (refs: Record<string, string>, ids: string[]) => api && focusShortIds(api, refs, ids),
     [api],
   );
   const insert = useCallback(
@@ -747,6 +757,10 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           onFocus={focus}
           onInsert={insert}
           onOpenSettings={() => setSettingsOpen(true)}
+          tab={prefs.panelTab}
+          onTab={(panelTab) => setPrefs({ panelTab })}
+          chat={chat}
+          onAsk={ask}
         />
       </div>
 

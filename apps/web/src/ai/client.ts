@@ -2,6 +2,7 @@ import {
   createSSEParser,
   type AIErrorCode,
   type AIRequest,
+  type ChatRequest,
   type AIStreamEvents,
 } from '@sketchmind/shared';
 import { API_BASE } from '../config';
@@ -24,18 +25,27 @@ export class AIRequestError extends Error {
   }
 }
 
+/** Run one of the AI actions (summarize, explain, find gaps) on a graph. */
+export const streamAI = (req: AIRequest, handlers: StreamHandlers, signal?: AbortSignal) =>
+  streamPost('/api/ai', req, handlers, signal);
+
+/** Ask the assistant a question about the board, with the conversation so far. */
+export const streamChat = (req: ChatRequest, handlers: StreamHandlers, signal?: AbortSignal) =>
+  streamPost('/api/chat', req, handlers, signal);
+
 /**
  * POST the request and read the Server-Sent Events reply as it streams.
  * Resolves when the server sends `done`; throws AIRequestError otherwise.
  */
-export async function streamAI(
-  req: AIRequest,
+async function streamPost(
+  path: string,
+  req: unknown,
   handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/api/ai`, {
+    res = await fetch(`${API_BASE}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(req),

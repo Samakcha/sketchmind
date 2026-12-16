@@ -7,6 +7,8 @@ export interface Prefs {
   mode: PresetMode;
   panelOpen: boolean;
   showProvider: boolean;
+  /** Which tab of the AI panel is showing. */
+  panelTab: 'actions' | 'chat';
 }
 
 const KEY = 'sketchmind:prefs';
@@ -16,6 +18,7 @@ const DEFAULTS: Prefs = {
   // On phones the panel is a bottom sheet, so start with it closed.
   panelOpen: typeof window === 'undefined' || window.innerWidth > 768,
   showProvider: true,
+  panelTab: 'actions',
 };
 
 function read(): Prefs {
@@ -23,6 +26,7 @@ function read(): Prefs {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>;
     const prefs = { ...DEFAULTS, ...raw };
     if (!PRESET_MODES.includes(prefs.mode)) prefs.mode = 'general';
+    if (prefs.panelTab !== 'chat') prefs.panelTab = 'actions';
     return prefs;
   } catch {
     return DEFAULTS;

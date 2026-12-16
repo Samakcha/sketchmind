@@ -255,6 +255,129 @@
       box-shadow: 0 -8px 30px rgb(0 0 0 / 0.25);
     }
   }
+  .sm-tabs {
+    display: flex;
+    gap: 4px;
+    margin: 10px 16px 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--sm-hover);
+  }
+  .sm-tab {
+    position: relative;
+    flex: 1;
+    padding: 5px 0 !important;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--sm-muted);
+    transition: color 0.2s;
+  }
+  .sm-tab[aria-selected='true'] {
+    color: var(--sm-fg);
+  }
+  .sm-tab-pill {
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+    background: var(--sm-card);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.12),
+      0 0 0 1px var(--sm-line);
+  }
+  .sm-tab-dot {
+    position: absolute;
+    top: 1px;
+    right: -9px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--sm-accent);
+  }
+  .sm-starter {
+    width: 100%;
+    padding: 8px 12px !important;
+    border-radius: 10px;
+    border: 1px solid var(--sm-line) !important;
+    font-size: 13px;
+    text-align: left;
+  }
+  .sm-starter:hover {
+    background: var(--sm-hover) !important;
+    border-color: var(--sm-accent) !important;
+  }
+  .sm-bubble {
+    max-width: 85%;
+    padding: 7px 12px;
+    border-radius: 14px 14px 4px 14px;
+    background: var(--sm-accent);
+    color: #fff;
+    font-size: 14px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .sm-answer {
+    font-size: 14px;
+  }
+  .sm-link {
+    font-size: 11px;
+    color: var(--sm-muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .sm-link:hover {
+    color: var(--sm-fg);
+  }
+  .sm-chat-input {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 6px 6px 6px 12px;
+    border-radius: 14px;
+    border: 1px solid var(--sm-line);
+    background: var(--sm-card);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .sm-chat-input:focus-within {
+    border-color: var(--sm-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--sm-accent) 18%, transparent);
+  }
+  .sm-chat-input textarea {
+    flex: 1;
+    min-height: 28px;
+    padding: 4px 0;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  @media (max-width: 768px) {
+    /* 16px stops iOS Safari zooming in when the box is focused. */
+    .sm-chat-input textarea {
+      font-size: 16px;
+    }
+  }
+  .sm-send {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0 !important;
+    border-radius: 10px;
+    background: var(--sm-accent) !important;
+    color: #fff !important;
+  }
+  .sm-send:disabled {
+    opacity: 0.35;
+  }
   .sm-action {
     display: flex;
     flex-direction: column;
