@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../ui/motion';
 import { AnswerMarkdown, ErrorBox } from './Markdown';
 import { Thinking, THINKING_PHRASES } from './Thinking';
+import { useTypewriter } from './useTypewriter';
 import { MAX_QUESTION_CHARS, type ChatTurn } from './useChat';
 
 interface Props {
@@ -39,6 +40,19 @@ export function ChatView(props: Props) {
     const el = listRef.current;
     if (el && stick.current && turns.length) el.scrollTop = el.scrollHeight;
   }, [turns]);
+
+  const hasTurns = turns.length > 0;
+  // Keep following the answer while it types out (its height changes without new turns).
+  useEffect(() => {
+    const list = listRef.current;
+    const content = list?.firstElementChild;
+    if (!list || !content) return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) list.scrollTop = list.scrollHeight;
+    });
+    ro.observe(content);
+    return () => ro.disconnect();
+  }, [hasTurns]);
 
   // Grow the input with its text, up to a few lines.
   useLayoutEffect(() => {
@@ -214,6 +228,8 @@ function UserTurn({ turn }: { turn: ChatTurn }) {
 function AssistantTurn({ turn, showProvider, onFocus, onInsert }: { turn: ChatTurn } & Props) {
   const [copied, setCopied] = useState(false);
   const refs = turn.refs ?? {};
+  const typed = useTypewriter(turn.content, !!turn.status);
+  const working = !!turn.status || typed.typing;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(turn.content);
@@ -226,20 +242,20 @@ function AssistantTurn({ turn, showProvider, onFocus, onInsert }: { turn: ChatTu
 
   return (
     <div className="sm-answer">
-      {turn.content && (
+      {typed.text && (
         <AnswerMarkdown
-          text={turn.content}
+          text={typed.text}
           labelOf={(id) => turn.labels?.[id]}
           onFocus={(ids) => onFocus(refs, ids)}
         />
       )}
-      {turn.status && (
+      {turn.status && !typed.text && (
         <div className="mt-1">
-          <Thinking phrases={THINKING_PHRASES.chat} writing={turn.status === 'streaming'} />
+          <Thinking phrases={THINKING_PHRASES.chat} />
         </div>
       )}
-      {turn.error && <ErrorBox error={turn.error} />}
-      {!turn.status && turn.content && (
+      {turn.error && !typed.typing && <ErrorBox error={turn.error} />}
+      {!working && turn.content && (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 dark:text-slate-500">
           {turn.partial && !turn.error && <span>Stopped</span>}
           <button type="button" className="sm-link" onClick={copy}>
