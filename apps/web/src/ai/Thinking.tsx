@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { AIAction } from '@sketchmind/shared';
 import { EASE } from '../ui/motion';
+import { MORPH_SHAPES } from './morphShapes';
 
 /** What the AI is "doing" while it works, rotated so a long wait doesn't feel stuck. */
 export const THINKING_PHRASES: Record<AIAction | 'chat', string[]> = {
@@ -11,12 +12,9 @@ export const THINKING_PHRASES: Record<AIAction | 'chat', string[]> = {
   chat: ['Reading your board…', 'Thinking it through…', 'Putting an answer together…'],
 };
 
-// A hand-drawn squiggle the pen keeps sketching while the AI thinks.
-const SQUIGGLE = 'M3 11 C 7 3, 11 3, 13 9 S 19 16, 23 8 S 30 2, 33 9';
-
 /**
- * The AI's "working on it" indicator: a little pen sketching a squiggle,
- * with a shimmering line of text that changes every couple of seconds.
+ * The AI's "working on it" indicator: an icon that keeps morphing from a pen
+ * into a sheet of paper into a drawn line and back, with a shimmering line of text that changes every couple of seconds.
  * `status` (from the server) replaces the rotating phrases when present.
  */
 export function Thinking({
@@ -31,12 +29,19 @@ export function Thinking({
 }) {
   const [i, setI] = useState(0);
   const [seconds, setSeconds] = useState(0);
+  const [shape, setShape] = useState(0);
+  const still = useReducedMotion();
 
   useEffect(() => {
     const start = Date.now();
     const tick = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
     return () => clearInterval(tick);
   }, []);
+  useEffect(() => {
+    if (still) return;
+    const t = setInterval(() => setShape((n) => (n + 1) % MORPH_SHAPES.length), 1100);
+    return () => clearInterval(t);
+  }, [still]);
   useEffect(() => {
     if (status || writing) return;
     const t = setInterval(() => setI((n) => (n + 1) % phrases.length), 2400);
@@ -47,9 +52,17 @@ export function Thinking({
 
   return (
     <div className="sm-thinking" role="status" aria-live="polite">
-      <svg className="sm-thinking-pen" viewBox="0 0 36 18" width="36" height="18" aria-hidden>
-        <path className="sm-thinking-trail" d={SQUIGGLE} pathLength={100} />
-        <circle className="sm-thinking-tip" r="2.2" style={{ offsetPath: `path('${SQUIGGLE}')` }} />
+      <svg className="sm-thinking-morph" viewBox="0 0 24 24" width="22" height="22" aria-hidden>
+        <motion.path
+          initial={false}
+          animate={{
+            d: MORPH_SHAPES[shape]!.d,
+            fillOpacity: MORPH_SHAPES[shape]!.fill,
+            rotate: MORPH_SHAPES[shape]!.rotate,
+          }}
+          transition={{ duration: 0.7, ease: [0.65, 0, 0.35, 1] }}
+          style={{ originX: '50%', originY: '50%' }}
+        />
       </svg>
       <span className="sm-thinking-text">
         <AnimatePresence mode="popLayout" initial={false}>

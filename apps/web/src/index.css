@@ -488,52 +488,17 @@
     font-size: 13px;
     color: var(--sm-muted);
   }
-  .sm-thinking-pen {
+  .sm-thinking-morph {
     flex-shrink: 0;
     overflow: visible;
     color: var(--sm-accent);
   }
-  .sm-thinking-trail {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-dasharray: 100;
-    animation: sm-draw 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  }
-  .sm-thinking-tip {
+  .sm-thinking-morph path {
     fill: currentColor;
-    offset-rotate: 0deg;
-    animation: sm-tip 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-    filter: drop-shadow(0 0 3px currentColor);
-  }
-  @keyframes sm-draw {
-    0% {
-      stroke-dashoffset: 100;
-      opacity: 1;
-    }
-    70% {
-      stroke-dashoffset: 0;
-      opacity: 1;
-    }
-    100% {
-      stroke-dashoffset: 0;
-      opacity: 0;
-    }
-  }
-  @keyframes sm-tip {
-    0% {
-      offset-distance: 0%;
-      opacity: 1;
-    }
-    70% {
-      offset-distance: 100%;
-      opacity: 1;
-    }
-    100% {
-      offset-distance: 100%;
-      opacity: 0;
-    }
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+    stroke-linecap: round;
   }
   .sm-thinking-text {
     position: relative;
@@ -571,16 +536,8 @@
     opacity: 0.7;
   }
   @media (prefers-reduced-motion: reduce) {
-    .sm-thinking-trail,
-    .sm-thinking-tip,
     .sm-shimmer {
       animation: none;
-    }
-    .sm-thinking-trail {
-      stroke-dashoffset: 0;
-    }
-    .sm-thinking-tip {
-      offset-distance: 100%;
     }
   }
 
