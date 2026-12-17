@@ -5,7 +5,7 @@
  * and laid over the real board, which then switches colour underneath. The
  * copy is peeled away starting at the bottom-left corner: the fold sweeps
  * diagonally to the top-right, and the lifted part folds back over the copy
- * showing the other colour, like turning a page.
+ * showing the back of the same sheet, like turning a page.
  *
  * Progress is the fold's distance `s` from the bottom-left corner, measured
  * along the diagonal. It can be animated, or driven by a pointer when the
@@ -55,7 +55,7 @@ export interface Flip {
  * Snapshot `board` and lay the copy over it. Call before changing the theme;
  * then move the returned flip once the new colour is rendered underneath.
  */
-export function prepareFlip(board: HTMLElement, toBackground: string): Flip | null {
+export function prepareFlip(board: HTMLElement, paper: string): Flip | null {
   if (active) return null;
   const W = board.clientWidth;
   const H = board.clientHeight;
@@ -93,12 +93,12 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
   const under = document.createElement('div');
   under.className = 'sm-flip-fill';
 
-  // ── The lifted flap: the back of the page, i.e. the new colour.
+  // ── The lifted flap: the back of the sheet being turned (`paper`).
   const flapWrap = document.createElement('div');
   flapWrap.className = 'sm-flip-flapwrap';
   const flap = document.createElement('div');
   flap.className = 'sm-flip-flap';
-  flap.style.background = toBackground;
+  flap.style.background = paper;
   // The back of a sheet is plain paper: no grid lines on it.
   const flapShade = document.createElement('div');
   flapShade.className = 'sm-flip-fill';

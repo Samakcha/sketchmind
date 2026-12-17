@@ -1367,7 +1367,7 @@
 .sm-corner::after {
   background:
     linear-gradient(45deg, rgb(0 0 0 / 0.2) 50%, rgb(255 255 255 / 0.22) 62%, transparent 75%),
-    var(--corner-back);
+    var(--corner-paper);
   clip-path: polygon(0 0, 100% 100%, 65% 35%); /* same lift as the page turn (flip.ts) */
 }
 .sm-corner:hover,

@@ -84,6 +84,11 @@ const TURN_MS = 1800;
 const CHROME_FADE_MS = 900;
 /** How far across the board (corner to corner) the page must be pulled before it turns. */
 const PULL_COMMIT = 0.55;
+/**
+ * The back of a sheet: the same colour as its front, a little paler, like the
+ * back of coloured paper. Shown on the dog-ear and on a page being turned.
+ */
+const paperBack = (t: BoardTheme) => `color-mix(in srgb, ${THEMES[t].background} 90%, #fff)`;
 /** Size of the canvas under the dog-ear: room for its biggest nudge (46px × 1.6). */
 const PEEK = 76;
 const GRID = 20; // scene px per small square; every 5th line is stronger
@@ -454,7 +459,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   // Snapshot the board and switch colour underneath it; the caller then turns
   // the snapshot away like a page (see flip.ts).
   const beginFlip = (t: BoardTheme) => {
-    const flip = boardRef.current && prepareFlip(boardRef.current, THEMES[t].background);
+    const flip = boardRef.current && prepareFlip(boardRef.current, paperBack(themeRef.current));
     // Render the new colour right away, so it is already underneath when the
     // page starts to lift.
     flushSync(() => setTheme(t));
@@ -823,7 +828,10 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           <button
             type="button"
             className="sm-corner"
-            style={{ ['--corner-back' as string]: THEMES[otherTheme].background }}
+            style={{
+              ['--corner-back' as string]: THEMES[otherTheme].background,
+              ['--corner-paper' as string]: paperBack(theme),
+            }}
             onPointerDown={onCornerDown}
             title={`Pull the corner to flip to ${THEMES[otherTheme].name}`}
             aria-label={`Flip the board to ${THEMES[otherTheme].name}`}
