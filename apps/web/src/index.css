@@ -1408,3 +1408,226 @@ html.sm-grabbing * {
 .sm-board .excalidraw {
   --color-selection: #ffee00;
 }
+
+/* ── Onboarding ──────────────────────────────────────────────────────────── */
+.sm-welcome {
+  width: min(420px, 100%);
+  padding: 28px 24px 22px;
+  text-align: center;
+}
+.sm-welcome-title {
+  margin-top: 12px !important;
+  font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
+  font-size: 26px;
+  font-weight: 400;
+}
+.sm-welcome-lead {
+  margin: 8px 0 20px !important;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--sm-muted);
+}
+.sm-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+.sm-choice-opt {
+  display: grid !important;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 12px 16px !important;
+  border: 1.5px solid var(--sm-line) !important;
+  border-radius: 12px;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+.sm-choice-opt:hover,
+.sm-choice-opt:focus-visible {
+  border-color: #1e5fd8 !important;
+  background: rgb(30 95 216 / 0.06) !important;
+  transform: translateY(-2px);
+}
+.sm-choice-art {
+  width: 72px;
+  color: #1e5fd8;
+  margin-bottom: 6px;
+}
+.sm-choice-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.sm-choice-hint {
+  font-size: 12px;
+  color: var(--sm-muted);
+}
+
+/* The tour: a dimmed screen with a hole round the feature, sketched over in white. */
+.sm-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+}
+.sm-tour-svg {
+  position: absolute;
+  inset: 0;
+}
+.sm-tour-dim {
+  fill: rgb(8 12 24 / 0.62);
+}
+.sm-tour-ink {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: sm-tour-draw 0.45s cubic-bezier(0.45, 0, 0.25, 1) forwards;
+}
+@keyframes sm-tour-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.sm-tour-note {
+  position: absolute;
+  color: #fff;
+  font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
+}
+.sm-tour-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.15;
+}
+.sm-tour-text {
+  margin: 6px 0 0;
+  font-size: 18px;
+  line-height: 1.3;
+  opacity: 0.92;
+}
+.sm-tour-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+}
+.sm-tour-count {
+  opacity: 0.7;
+  margin-right: auto;
+}
+.sm-tour-skip {
+  opacity: 0.75;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sm-tour-skip:hover {
+  opacity: 1;
+}
+.sm-tour-btn {
+  height: 30px;
+  padding: 0 14px !important;
+  border-radius: 8px;
+  border: 1.5px solid rgb(255 255 255 / 0.7) !important;
+  font-weight: 500;
+}
+.sm-tour-btn:hover {
+  background: rgb(255 255 255 / 0.12) !important;
+}
+.sm-tour-next {
+  background: #fff !important;
+  color: #0f172a !important;
+  border-color: #fff !important;
+}
+.sm-tour-next:hover {
+  background: #e8eefc !important;
+}
+
+/* "Draw your first flow": bottom-right of the board, above Excalidraw's help button. */
+.sm-checklist {
+  position: absolute;
+  right: 40px;
+  bottom: 84px;
+  z-index: 6;
+  width: 270px;
+  overflow: hidden;
+  background: var(--sm-bg, #fff);
+  color: var(--sm-fg, #0f172a);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
+}
+.sm-checklist[data-collapsed] {
+  width: auto;
+}
+.sm-checklist-badge {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 10px !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sm-checklist-body {
+  padding: 10px 10px 12px 14px;
+}
+.sm-checklist-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.sm-checklist-head .sm-icon-btn {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+.sm-checklist-ring circle {
+  fill: none;
+  stroke-width: 2.4;
+  stroke: var(--sm-line);
+}
+.sm-checklist-ring circle + circle {
+  stroke: #16a34a;
+  stroke-linecap: round;
+}
+.sm-checklist-item {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.sm-checklist-tick svg {
+  display: block;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sm-checklist-tick circle {
+  stroke: var(--sm-line);
+  transition:
+    fill 0.3s ease,
+    stroke 0.3s ease;
+}
+.sm-checklist-tick path {
+  stroke: #fff;
+}
+.sm-checklist-item[data-done] .sm-checklist-tick circle {
+  fill: #16a34a;
+  stroke: #16a34a;
+}
+.sm-checklist-label {
+  display: block;
+  font-weight: 500;
+  transition: opacity 0.3s ease;
+}
+.sm-checklist-item[data-done] .sm-checklist-label {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.sm-checklist-hint {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--sm-muted);
+}

@@ -59,6 +59,17 @@ import { GridSwitch } from './GridSwitch';
 import { RecenterButton } from './RecenterButton';
 import { paintRulers, RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
 import { TitleBlock } from './TitleBlock';
+import { Checklist } from '../onboarding/Checklist';
+import {
+  getOnboarding,
+  markStep,
+  setOnboarding,
+  showChecklist,
+  stepsInScene,
+  useOnboarding,
+} from '../onboarding/store';
+import { Tour, type TourStep } from '../onboarding/Tour';
+import { FlowChoice, WelcomeCard } from '../onboarding/WelcomeCard';
 
 interface Props {
   board: Board;
@@ -120,6 +131,17 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   });
   const [fab, setFab] = useState<FabPos | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // ── Onboarding: welcome card → tour → "how do you want to start?" ──────────
+  const onboarding = useOnboarding();
+  const [tourOpen, setTourOpen] = useState(false);
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  // The first run ends with the start choice; a tour replayed from the menu doesn't.
+  const firstRun = useRef(false);
+  const openTour = () => {
+    // On a phone the AI panel is a bottom sheet that would cover what the tour points at.
+    if (window.innerWidth <= 768) setPrefs({ panelOpen: false });
+    setTourOpen(true);
+  };
   const [boardsOpen, setBoardsOpen] = useState(false);
   const ai = useAI();
   // The top bar's quick summary runs separately from the panel's actions.
@@ -289,6 +311,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   const onChange = useCallback(
     (elements: readonly ExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
       const v = { scrollX: appState.scrollX, scrollY: appState.scrollY, zoom: appState.zoom.value };
+      if (getOnboarding().checklist !== 'hidden') stepsInScene(elements).forEach(markStep);
       const cur = viewRef.current;
       if (v.scrollX !== cur.scrollX || v.scrollY !== cur.scrollY || v.zoom !== cur.zoom) {
         paintViewport(v);
@@ -454,6 +477,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
 
   const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const saveTheme = (t: BoardTheme) => {
+    markStep('flip');
     if (persisted.current) void setBoardTheme(board.id, t);
   };
   // Snapshot the board and switch colour underneath it; the caller then turns
@@ -578,6 +602,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     (action: AIAction) => {
       if (!api) return;
       setPrefs({ panelOpen: true });
+      if (action === 'summarize') markStep('summary');
       const graph = captureGraph(api);
       void ai.start(action, graph, prefs.mode);
     },
@@ -599,7 +624,8 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     const graph = captureWholeBoard(api);
     const key = `${prefs.mode}:${JSON.stringify(graph)}`;
     const reusable = brief.run && brief.run.status !== 'error';
-    if (reusable && key === lastBrief.current) return;
+    if (reusable && key === lastBrief.current) return markStep('summary');
+    markStep('summary');
     lastBrief.current = key;
     void brief.start('brief', graph, prefs.mode);
   }, [api, brief, prefs.mode]);
@@ -607,6 +633,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   const summarizeInChat = useCallback(() => {
     if (!api) return;
     setPrefs({ panelOpen: true, panelTab: 'chat' });
+    markStep('summary');
     void chat.send(
       'Summarize this whole board in detail, section by section.',
       captureWholeBoard(api),
@@ -724,6 +751,18 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     null,
     { label: 'Help', hint: 'Shortcuts and tips', icon: 'help', onSelect: () => openDialog('help') },
     {
+      label: 'Take the tour again',
+      hint: 'A quick look at every feature',
+      icon: 'tour',
+      onSelect: openTour,
+    },
+    {
+      label: 'Show checklist',
+      hint: 'Draw your first flow, step by step',
+      icon: 'checklist',
+      onSelect: showChecklist,
+    },
+    {
       label: 'Clear board',
       hint: 'Remove everything (undo works)',
       icon: 'clear',
@@ -731,6 +770,47 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       danger: true,
     },
   ];
+
+  const tourSteps: TourStep[] = [
+    {
+      targets: ['.sm-pens', '.sm-gridswitch'],
+      title: 'Pens and grid',
+      text: 'Pick a pen colour here. The switch hides the grid lines; the rulers always stay.',
+    },
+    {
+      targets: ['.sm-corner'],
+      title: 'Flip the board',
+      text: 'Grab this corner and pull it across to turn the page to the other board colour.',
+      onShow: () => {
+        const c = document.querySelector('.sm-corner');
+        c?.classList.remove('sm-corner-nudge');
+        void (c as HTMLElement | null)?.offsetWidth;
+        c?.classList.add('sm-corner-nudge');
+      },
+    },
+    {
+      targets: ['.sm-qs-trigger'],
+      title: 'Quick summary',
+      text: 'One click sums up the whole board in a few bullets. Hover it to see the last one.',
+    },
+    {
+      targets: ['[data-tour="ai"]'],
+      title: 'Your AI assistant',
+      text: 'Select part of a drawing and ask the AI to explain it, find gaps, or chat about it.',
+    },
+    {
+      targets: ['.sm-menu-trigger'],
+      title: 'Menu',
+      text: 'All your boards, export and settings. Help has this tour and the checklist again.',
+    },
+  ];
+  const closeTour = useCallback(() => {
+    setTourOpen(false);
+    if (firstRun.current) {
+      firstRun.current = false;
+      setChoiceOpen(true);
+    }
+  }, []);
 
   const initialData = useMemo(
     (): ExcalidrawInitialDataState => ({
@@ -810,6 +890,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
             data-active={prefs.panelOpen}
             onClick={() => setPrefs({ panelOpen: !prefs.panelOpen })}
             title="Toggle AI panel"
+            data-tour="ai"
           >
             ✨ AI
           </button>
@@ -901,6 +982,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
               </button>
             )}
           </div>
+          <Checklist />
         </div>
 
         <AIPanel
@@ -923,6 +1005,31 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       </div>
 
       <AnimatePresence>
+        {!onboarding.welcomed && (
+          <WelcomeCard
+            key="welcome"
+            onTour={() => {
+              firstRun.current = true;
+              setOnboarding({ welcomed: true });
+              openTour();
+            }}
+            onSkip={() => {
+              setOnboarding({ welcomed: true });
+              setChoiceOpen(true);
+            }}
+          />
+        )}
+        {tourOpen && <Tour key="tour" steps={tourSteps} onClose={closeTour} />}
+        {choiceOpen && (
+          <FlowChoice
+            key="choice"
+            onEmpty={() => setChoiceOpen(false)}
+            onFlow={() => {
+              setChoiceOpen(false);
+              showChecklist();
+            }}
+          />
+        )}
         {settingsOpen && <SettingsDialog key="settings" onClose={() => setSettingsOpen(false)} />}
         {clearOpen && (
           <ConfirmClear key="clear" onConfirm={clearBoard} onClose={() => setClearOpen(false)} />

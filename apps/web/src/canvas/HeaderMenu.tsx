@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { EASE, ModalBackdrop, ModalPanel } from '../ui/motion';
 import { MORPH_CLOSE, MORPH_OPEN, useHoverOpen } from '../ui/useHoverOpen';
 
-export type MenuIcon = 'boards' | 'settings' | 'save' | 'export' | 'image' | 'help' | 'clear';
+export type MenuIcon =
+  'boards' | 'settings' | 'save' | 'export' | 'image' | 'help' | 'tour' | 'checklist' | 'clear';
 
 export interface MenuItem {
   label: string;
@@ -21,6 +22,8 @@ const ICON_PATHS: Record<MenuIcon, string> = {
   save: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   export: 'M12 15V4M7 9l5-5 5 5M5 14v6h14v-6',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',
+  tour: 'M4 18c3-9 9-12 15-11m0 0-3-3m3 3-3 3M5 21h.01',
+  checklist: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01',
   clear: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
 };
