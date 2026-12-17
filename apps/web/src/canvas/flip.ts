@@ -130,7 +130,9 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
     const s = Math.max(0, Math.min(end, sRaw));
     progress = s;
     const kept = clip(rect, (p) => f(p) - s); // still the old side
-    const lifted = clip(rect, (p) => s - f(p)); // peeled off
+    // Peeled off. Taken 1px past the fold, so the flap overlaps the page's
+    // edge and no hairline of the old colour shows along the crease.
+    const lifted = clip(rect, (p) => s + 1 - f(p));
     // Fold the peeled part back over the page, squashed so it looks lifted.
     const reflect = ([x, y]: Pt): Pt => {
       const k = (1 + LIFT) * (s - f([x, y]));
@@ -142,13 +144,15 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
     // Shading: darker right at the fold, fading out away from it. With a 45°
     // gradient the line starts at the bottom-left corner, so gradient
     // positions equal distances f().
-    // Shadows grow in as the page lifts past the dog-ear, so the hand-over
-    // from the resting corner (and back) is seamless.
+    // At the dog-ear's size the shading is exactly the dog-ear's (.sm-corner in
+    // index.css), so grabbing the corner doesn't change how the paper looks;
+    // it blends into the full page-turn shading as the page lifts.
     const lift = Math.max(0, Math.min(1, (s - REST * 1.3) / 120));
+    const mix = (a: number, b: number) => a + (b - a) * lift;
     flapWrap.style.filter = `drop-shadow(0 6px 14px rgb(0 0 0 / ${0.35 * lift}))`;
-    flapShade.style.background = `linear-gradient(45deg, transparent ${s}px, rgb(0 0 0 / ${0.28 * lift}) ${s}px, rgb(255 255 255 / ${0.12 * lift}) ${s + s * LIFT * 0.6}px, rgb(0 0 0 / ${0.1 * lift}) ${s + s * LIFT}px)`;
+    flapShade.style.background = `linear-gradient(45deg, transparent ${s}px, rgb(0 0 0 / ${mix(0.2, 0.28)}) ${s}px, rgb(255 255 255 / ${mix(0.22, 0.12)}) ${s * mix(1.24, 1 + LIFT * 0.6)}px, rgb(0 0 0 / ${mix(0, 0.1)}) ${s * mix(1.5, 1 + LIFT)}px)`;
     shade.style.background = `linear-gradient(45deg, rgb(0 0 0 / ${0.3 * lift}) ${s}px, transparent ${s + 60}px)`;
-    under.style.background = `linear-gradient(45deg, transparent ${s - 80}px, rgb(0 0 0 / ${0.35 * lift}) ${s}px, transparent ${s}px)`;
+    under.style.background = `linear-gradient(45deg, transparent ${s - mix(s * 0.4, 80)}px, rgb(0 0 0 / 0.35) ${s}px, transparent ${s}px)`;
   };
   set(REST);
 
