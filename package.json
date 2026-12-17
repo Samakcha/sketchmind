@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "deploy": "pnpm --filter @sketchmind/web build && pnpm --filter @sketchmind/server exec wrangler deploy"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

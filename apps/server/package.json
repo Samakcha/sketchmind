@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.16"
+    "tsx": "^4.23.16",
+    "wrangler": "4.175.0"
   }
 }

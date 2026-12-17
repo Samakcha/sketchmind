@@ -1,0 +1,35 @@
+// Cloudflare deploy: one Worker serves the web app (static files from
+// apps/web/dist) and the AI API (/api/*), on one URL. Run `pnpm run deploy`
+// from the repo root.
+//
+// API keys are NOT here. Add them once with:
+//   pnpm dlx wrangler secret put GEMINI_API_KEY   (and GROQ_API_KEY, OPENROUTER_API_KEY)
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sketchmind",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../web/dist",
+    // Only /api/* runs the Worker; everything else is a static file.
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application",
+  },
+  "observability": { "enabled": true },
+  // Settings that aren't secret. Keep the model names in step with your .env.
+  "vars": {
+    "AI_PROVIDER_ORDER": "gemini,groq,openrouter",
+    "GEMINI_MODEL": "gemini-3.8-flash",
+    "GROQ_MODEL": "openai/gpt-oss-20b",
+    // Fill in the free model you use (it ends in ":free"); empty skips OpenRouter.
+    "OPENROUTER_MODEL": "",
+    "AI_TIMEOUT_MS": "45000",
+    "AI_HEDGE_MS": "5000",
+    // Per visitor. Everyone shares your free-tier quotas, so keep these modest.
+    "RATE_LIMIT_PER_MINUTE": "10",
+    "RATE_LIMIT_PER_DAY": "200",
+    // The app and API share one origin, so no other site may call the API.
+    "CORS_ORIGIN": "",
+    "TRUST_PROXY": "true",
+  },
+}

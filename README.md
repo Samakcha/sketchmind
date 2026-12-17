@@ -155,6 +155,24 @@ a1: head not attached (other end at n3)
 
 ## Deploying
 
+**Cloudflare (recommended): one Worker serves the app and the API on one URL.** The config is
+`apps/server/wrangler.jsonc`; the web app's files are served as static assets and only `/api/*` runs the
+server code, so no CORS setup is needed.
+
+1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com).
+2. `pnpm install`, then `pnpm dlx wrangler login` (approve in the browser).
+3. `pnpm run deploy` builds the web app and publishes everything. It prints your URL
+   (`https://sketchmind.<your-subdomain>.workers.dev`).
+4. Add the API keys once, from `apps/server` (each one is prompted for, and goes straight to Cloudflare):
+   `pnpm dlx wrangler secret put GEMINI_API_KEY`, then the same for `GROQ_API_KEY` and `OPENROUTER_API_KEY`.
+5. Model names, limits and timeouts are plain settings under `vars` in `wrangler.jsonc`. Change them there
+   and run `pnpm run deploy` again.
+
+Every later update is just `pnpm run deploy`. A custom domain can be added in the Cloudflare dashboard
+(Workers & Pages → sketchmind → Settings → Domains & Routes).
+
+**Other hosts.**
+
 **Web app.** Run `pnpm --filter @sketchmind/web build` and deploy `apps/web/dist` to any static host
 (Vercel, Netlify, Cloudflare Pages). Set `VITE_API_URL` at build time if the API lives elsewhere.
 
