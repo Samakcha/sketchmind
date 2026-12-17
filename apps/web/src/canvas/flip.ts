@@ -44,7 +44,8 @@ export interface Flip {
   /** How far across the board a screen point is, from the bottom-left (0) to the top-right corner (1). */
   share(clientX: number, clientY: number): number;
   /** Animate to a fold distance. */
-  animate(to: number, ms: number): Promise<void>;
+  /** `ease`: 'inOut' for a full turn, 'out' for a page settling back down. */
+  animate(to: number, ms: number, ease?: 'inOut' | 'out'): Promise<void>;
   /** Fade the old side out instead of peeling it (reduced motion). */
   fade(ms?: number): Promise<void>;
   /** Remove the overlay. */
@@ -98,11 +99,7 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
   const flap = document.createElement('div');
   flap.className = 'sm-flip-flap';
   flap.style.background = toBackground;
-  const grid = board.querySelector('.sm-grid')?.cloneNode(true) as HTMLElement | undefined;
-  if (grid) {
-    grid.style.inset = '0';
-    flap.appendChild(grid);
-  }
+  // The back of a sheet is plain paper: no grid lines on it.
   const flapShade = document.createElement('div');
   flapShade.className = 'sm-flip-fill';
   flap.appendChild(flapShade);
@@ -170,14 +167,15 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
       const r = board.getBoundingClientRect();
       return f([clientX - r.left, clientY - r.top]) / ((W + H) / SQRT2);
     },
-    animate(target, ms) {
+    animate(target, ms, ease = 'inOut') {
+      const curve = ease === 'out' ? easeOutCubic : easeInOutSine;
       cancelAnimationFrame(raf);
       const start = progress;
       const t0 = performance.now();
       return new Promise((resolve) => {
         const step = (now: number) => {
           const t = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
-          set(start + (target - start) * easeInOutSine(t));
+          set(start + (target - start) * curve(t));
           if (t < 1) raf = requestAnimationFrame(step);
           else resolve();
         };
@@ -203,7 +201,7 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
       cancelAnimationFrame(raf);
       overlay.remove();
       // A page that fell back hands over to the dog-ear in place: no fade-in.
-      if (progress <= REST + 0.5) {
+      if (progress <= REST * 1.25 + 0.5) {
         board.classList.add('sm-corner-instant');
         afterPaint(() => board.classList.remove('sm-corner-instant'));
       }
@@ -217,6 +215,10 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
 /** Wait until what React just rendered has been painted. */
 export function afterPaint(fn: () => void) {
   requestAnimationFrame(() => requestAnimationFrame(fn));
+}
+
+function easeOutCubic(t: number) {
+  return 1 - (1 - t) ** 3;
 }
 
 function easeInOutSine(t: number) {
