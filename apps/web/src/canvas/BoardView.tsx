@@ -428,6 +428,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   const onCornerDown = (e: ReactPointerEvent) => {
     if (isFlipping() || e.button !== 0) return;
     e.preventDefault();
+    const cornerEl = e.currentTarget;
     const from = theme;
     const to: BoardTheme = from === 'blue' ? 'black' : 'blue';
     const x0 = e.clientX;
@@ -451,8 +452,12 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       ended = true;
       stop();
       if (!flip) {
-        // A click rather than a drag: turn the page by itself.
-        if (turn) changeTheme(to);
+        // A click without pulling does nothing to the page; a little nudge hints
+        // that the corner has to be dragged.
+        const corner = cornerEl as HTMLElement;
+        corner.classList.remove('sm-corner-nudge');
+        void corner.offsetWidth;
+        corner.classList.add('sm-corner-nudge');
         return;
       }
       const f = flip;
@@ -488,7 +493,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     };
     // Letting go (or the pointer leaving the window) decides: past the
     // threshold the board turns, otherwise it lays back down.
-    const release = () => finish(!flip || pulled >= PULL_COMMIT);
+    const release = () => finish(!!flip && pulled >= PULL_COMMIT);
 
     // Grabbing hand everywhere until the corner is let go.
     document.documentElement.classList.add('sm-grabbing');

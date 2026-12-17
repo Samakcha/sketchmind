@@ -1343,6 +1343,14 @@
 .sm-corner:focus-visible {
   transform: scale(1.25);
 }
+.sm-corner-nudge {
+  animation: sm-corner-nudge 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes sm-corner-nudge {
+  40% {
+    transform: scale(1.6);
+  }
+}
 .sm-corner:active {
   cursor: grabbing;
 }
