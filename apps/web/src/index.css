@@ -1493,6 +1493,15 @@ html.sm-grabbing * {
   color: #fff;
   font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
 }
+.sm-tour-typed {
+  display: grid;
+}
+.sm-tour-typed > * {
+  grid-area: 1 / 1;
+}
+.sm-tour-ghost {
+  visibility: hidden;
+}
 .sm-tour-title {
   margin: 0;
   font-size: 24px;

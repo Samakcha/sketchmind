@@ -241,8 +241,7 @@ export function Tour({ steps: all, onClose }: { steps: TourStep[]; onClose: () =
             animate={{ opacity: 1, y: 0, transition: { delay: 0.55, duration: 0.3, ease: EASE } }}
             exit={{ opacity: 0, transition: { duration: 0.12 } }}
           >
-            <p className="sm-tour-title">{step.title}</p>
-            <p className="sm-tour-text">{step.text}</p>
+            <Typed title={step.title} text={step.text} />
             <div className="sm-tour-nav">
               <span className="sm-tour-count">
                 {i + 1} / {steps.length}
@@ -263,5 +262,50 @@ export function Tour({ steps: all, onClose }: { steps: TourStep[]; onClose: () =
         )}
       </AnimatePresence>
     </motion.div>
+  );
+}
+
+/** Characters a second for the handwritten note: about the pace of the AI chat. */
+const TYPE_RATE = 55;
+/** Wait for the box and arrow to be drawn before writing. */
+const TYPE_DELAY = 700;
+
+/**
+ * The note writes itself out, title then text, like the AI's replies (no
+ * cursor). The full text is laid out invisibly underneath, so the note and its
+ * buttons don't move while it types.
+ */
+function Typed({ title, text }: { title: string; text: string }) {
+  const total = title.length + text.length;
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setN(total);
+      return;
+    }
+    let frame = 0;
+    const t0 = performance.now() + TYPE_DELAY;
+    const step = (now: number) => {
+      const next = Math.min(total, Math.max(0, Math.floor(((now - t0) * TYPE_RATE) / 1000)));
+      setN(next);
+      if (next < total) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [total]);
+
+  const shownTitle = title.slice(0, n);
+  const shownText = text.slice(0, Math.max(0, n - title.length));
+  return (
+    <div className="sm-tour-typed" aria-label={`${title}. ${text}`}>
+      <div aria-hidden className="sm-tour-ghost">
+        <p className="sm-tour-title">{title}</p>
+        <p className="sm-tour-text">{text}</p>
+      </div>
+      <div aria-hidden className="sm-tour-live">
+        <p className="sm-tour-title">{shownTitle}</p>
+        <p className="sm-tour-text">{shownText}</p>
+      </div>
+    </div>
   );
 }
