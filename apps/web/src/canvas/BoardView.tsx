@@ -2,11 +2,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   CaptureUpdateAction,
   Excalidraw,
@@ -55,7 +57,7 @@ import { ConfirmClear, HeaderMenu, type MenuItem } from './HeaderMenu';
 import { PenPicker } from './PenPicker';
 import { GridSwitch } from './GridSwitch';
 import { RecenterButton } from './RecenterButton';
-import { RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
+import { paintRulers, RULER, Rulers, type RulersHandle, type Viewport } from './Rulers';
 import { TitleBlock } from './TitleBlock';
 
 interface Props {
@@ -82,6 +84,8 @@ const TURN_MS = 1800;
 const CHROME_FADE_MS = 900;
 /** How far across the board (corner to corner) the page must be pulled before it turns. */
 const PULL_COMMIT = 0.55;
+/** Size of the canvas under the dog-ear: room for its biggest nudge (46px × 1.6). */
+const PEEK = 76;
 const GRID = 20; // scene px per small square; every 5th line is stronger
 
 export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNewBoard }: Props) {
@@ -130,6 +134,57 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     zoom: board.view?.zoom ?? 1,
   });
 
+  // Under the dog-ear: the corner of the other board, rulers and grid included,
+  // exactly as it will look once the page is pulled away. Drawn unscaled (the
+  // canvas counter-scales against the corner's hover growth), so grabbing the
+  // corner reveals the same lines that were already showing in it.
+  const peekRef = useRef<HTMLCanvasElement>(null);
+  const showGridRef = useRef(prefs.showGrid);
+  showGridRef.current = prefs.showGrid;
+  const paintPeek = (v: Viewport) => {
+    const canvas = peekRef.current;
+    const boardEl = boardRef.current;
+    if (!canvas || !boardEl) return;
+    const W = boardEl.clientWidth;
+    const H = boardEl.clientHeight;
+    const S = PEEK;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(S * dpr)) {
+      canvas.width = Math.round(S * dpr);
+      canvas.height = Math.round(S * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !W || !H) return;
+    const back = THEMES[themeRef.current === 'blue' ? 'black' : 'blue'];
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, S, S);
+    ctx.fillStyle = back.background;
+    ctx.fillRect(0, 0, S, S);
+    // Board coordinates, with the board's bottom-left corner at the canvas's.
+    ctx.translate(0, S - H);
+    if (showGridRef.current) {
+      const small = GRID * v.zoom;
+      const x0 = RULER + v.scrollX * v.zoom;
+      const y0 = RULER + v.scrollY * v.zoom;
+      ctx.fillStyle = '#fff';
+      for (const [step, alpha] of [
+        [small, small < 6 ? 0 : 0.09],
+        [small * 5, 0.2],
+      ] as const) {
+        if (!alpha || step <= 0) continue;
+        ctx.globalAlpha = alpha;
+        const bottom = H - RULER;
+        const top = Math.max(RULER, H - S);
+        for (let x = x0 + Math.ceil((RULER - x0) / step) * step; x < S; x += step)
+          ctx.fillRect(Math.floor(x), top, 1, bottom - top);
+        for (let y = y0 + Math.ceil((top - y0) / step) * step; y < bottom; y += step)
+          ctx.fillRect(RULER, Math.floor(y), S - RULER, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    paintRulers(ctx, W, H, v, back.ink, back.background, false);
+  };
+
   // ── Grid + rulers follow the canvas ──────────────────────────────────────
   const paintViewport = useCallback((v: Viewport) => {
     viewRef.current = v;
@@ -144,11 +199,14 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       g.style.setProperty('--grid-small-alpha', small < 6 ? '0' : '0.09');
     }
     rulersRef.current?.draw(v);
+    paintPeek(v);
   }, []);
 
-  useEffect(() => {
+  // Layout effect, so a new theme is painted in the very frame it shows: a page
+  // being peeled never uncovers last theme's rulers.
+  useLayoutEffect(() => {
     paintViewport(viewRef.current);
-  }, [paintViewport, theme, ai.run, prefs.panelOpen]);
+  }, [paintViewport, theme, ai.run, prefs.panelOpen, prefs.showGrid]);
 
   // Repaint the grid and rulers whenever the board changes size: window resizes,
   // and every frame while the AI panel slides open or shut.
@@ -397,7 +455,9 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   // the snapshot away like a page (see flip.ts).
   const beginFlip = (t: BoardTheme) => {
     const flip = boardRef.current && prepareFlip(boardRef.current, THEMES[t].background);
-    setTheme(t);
+    // Render the new colour right away, so it is already underneath when the
+    // page starts to lift.
+    flushSync(() => setTheme(t));
     return flip || null;
   };
 
@@ -773,7 +833,11 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
                 changeTheme(otherTheme);
               }
             }}
-          />
+          >
+            <span className="sm-corner-peek" aria-hidden>
+              <canvas ref={peekRef} />
+            </span>
+          </button>
           <div className="sm-canvas" data-pen-only={penOnly || undefined} style={{ inset: RULER }}>
             <div
               ref={gridRef}

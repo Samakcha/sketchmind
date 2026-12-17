@@ -61,12 +61,6 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
   const H = board.clientHeight;
   if (!W || !H) return null;
 
-  // The live grid is what shows through as the page peels. It fades in with the
-  // lift, so it never pops into the corner the moment the page is grabbed.
-  const liveGrid = board.querySelector<HTMLElement>('.sm-grid');
-  const gridShown = !!liveGrid && !liveGrid.hasAttribute('data-hidden');
-  if (liveGrid && gridShown) liveGrid.style.transition = 'none';
-
   const overlay = document.createElement('div');
   overlay.className = 'sm-flip';
   overlay.setAttribute('aria-hidden', 'true');
@@ -75,8 +69,6 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
   // ── The old side: a frozen copy of the board as it is now.
   const page = board.cloneNode(true) as HTMLElement;
   page.classList.add('sm-flip-page');
-  // The flap below takes over from the dog-ear, so the copy doesn't need its own.
-  page.querySelector('.sm-corner')?.remove();
   const from = board.querySelectorAll('canvas');
   const to = page.querySelectorAll('canvas');
   from.forEach((src, i) => {
@@ -90,6 +82,9 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
       /* a canvas we can't read: leave it blank */
     }
   });
+  // The flap below takes over from the dog-ear, so the copy doesn't need its own.
+  // (Removed only now: its canvas counts in the pairing above.)
+  page.querySelector('.sm-corner')?.remove();
   const shade = document.createElement('div');
   shade.className = 'sm-flip-fill';
   page.appendChild(shade);
@@ -150,7 +145,6 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
     // Shadows grow in as the page lifts past the dog-ear, so the hand-over
     // from the resting corner (and back) is seamless.
     const lift = Math.max(0, Math.min(1, (s - REST * 1.3) / 120));
-    if (liveGrid && gridShown) liveGrid.style.opacity = String(lift);
     flapWrap.style.filter = `drop-shadow(0 6px 14px rgb(0 0 0 / ${0.35 * lift}))`;
     flapShade.style.background = `linear-gradient(45deg, transparent ${s}px, rgb(0 0 0 / ${0.28 * lift}) ${s}px, rgb(255 255 255 / ${0.12 * lift}) ${s + s * LIFT * 0.6}px, rgb(0 0 0 / ${0.1 * lift}) ${s + s * LIFT}px)`;
     shade.style.background = `linear-gradient(45deg, rgb(0 0 0 / ${0.3 * lift}) ${s}px, transparent ${s + 60}px)`;
@@ -205,10 +199,6 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
     dispose() {
       cancelAnimationFrame(raf);
       overlay.remove();
-      if (liveGrid && gridShown) {
-        liveGrid.style.opacity = '';
-        liveGrid.style.transition = '';
-      }
       // A page that fell back hands over to the dog-ear in place: no fade-in.
       if (progress <= REST * 1.25 + 0.5) {
         board.classList.add('sm-corner-instant');

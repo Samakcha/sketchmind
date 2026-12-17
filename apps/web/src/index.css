@@ -1293,7 +1293,15 @@
   overflow: hidden;
 }
 /* Dog-eared bottom-left corner: pull it (or click it) to flip the board. */
+/* The dog-ear's size. A registered number, so it animates and the peek inside
+ * can undo it exactly (scale(1 / s)) at every frame. */
+@property --corner-s {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
 .sm-corner {
+  --corner-s: 1;
   position: absolute;
   left: 0;
   bottom: 0;
@@ -1306,8 +1314,9 @@
   touch-action: none;
   background: transparent;
   transform-origin: 0 100%;
+  transform: scale(var(--corner-s));
   transition:
-    transform 0.2s ease,
+    --corner-s 0.2s ease,
     opacity 0.35s ease 0.1s;
 }
 /* Hidden while a page is turning; the new side's corner only appears once
@@ -1326,10 +1335,32 @@
   inset: 0;
   pointer-events: none;
 }
-/* What's underneath: the other side of the board, in the shadow of the curl. */
-.sm-corner::before {
-  background: linear-gradient(45deg, transparent 30%, rgb(0 0 0 / 0.35) 50%), var(--corner-back);
+/* What's underneath: the other side of the board (its rulers and grid, drawn
+ * on the canvas at true size), in the shadow of the curl. */
+.sm-corner-peek {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--corner-back);
   clip-path: polygon(0 0, 0 100%, 100% 100%);
+}
+.sm-corner-peek canvas {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 76px; /* PEEK in BoardView.tsx */
+  height: 76px;
+  transform-origin: 0 100%;
+  transform: scale(calc(1 / var(--corner-s)));
+}
+.sm-corner::before {
+  z-index: 1;
+  background: linear-gradient(45deg, transparent 30%, rgb(0 0 0 / 0.35) 50%);
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+}
+.sm-corner::after {
+  z-index: 2;
 }
 /* The curled-up tip of the page, showing its back. It is lifted at an angle,
  * so it is narrower than the gap it leaves. */
@@ -1341,14 +1372,14 @@
 }
 .sm-corner:hover,
 .sm-corner:focus-visible {
-  transform: scale(1.25);
+  --corner-s: 1.25;
 }
 .sm-corner-nudge {
   animation: sm-corner-nudge 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes sm-corner-nudge {
   40% {
-    transform: scale(1.6);
+    --corner-s: 1.6;
   }
 }
 .sm-corner:active {

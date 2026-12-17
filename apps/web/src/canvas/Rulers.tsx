@@ -27,6 +27,99 @@ const fmt = (n: number) => {
 };
 
 /**
+ * Paint the four ruler strips for a board of W×H CSS px onto `ctx` (already
+ * scaled to CSS px). Shared by the rulers and the peek under the page corner.
+ */
+export function paintRulers(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  v: Viewport,
+  ink: string,
+  background: string,
+  clear = true,
+) {
+  if (clear) ctx.clearRect(0, 0, W, H);
+
+  // Strips.
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, W, RULER);
+  ctx.fillRect(0, H - RULER, W, RULER);
+  ctx.fillRect(0, 0, RULER, H);
+  ctx.fillRect(W - RULER, 0, RULER, H);
+
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
+  ctx.lineWidth = 1;
+  ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+
+  // Inner border.
+  ctx.globalAlpha = 0.55;
+  ctx.strokeRect(RULER + 0.5, RULER + 0.5, W - 2 * RULER - 1, H - 2 * RULER - 1);
+
+  const minor = niceStep(7, v.zoom);
+  const label = niceStep(70, v.zoom);
+  const mid = label / 2;
+  const toScreenX = (x: number) => (x + v.scrollX) * v.zoom + RULER;
+  const toScreenY = (y: number) => (y + v.scrollY) * v.zoom + RULER;
+  const isMultiple = (n: number, step: number) => Math.abs(n / step - Math.round(n / step)) < 1e-6;
+
+  // Horizontal rulers (top + bottom).
+  const x0 = Math.floor(-v.scrollX / minor) * minor;
+  const x1 = (W - 2 * RULER) / v.zoom - v.scrollX;
+  ctx.textAlign = 'center';
+  for (let x = x0; x <= x1 + minor; x += minor) {
+    const sx = Math.round(toScreenX(x)) + 0.5;
+    if (sx < RULER || sx > W - RULER) continue;
+    const big = isMultiple(x, label);
+    const len = big ? 11 : isMultiple(x, mid) ? 7 : 4;
+    ctx.globalAlpha = big ? 0.9 : 0.55;
+    ctx.beginPath();
+    ctx.moveTo(sx, RULER);
+    ctx.lineTo(sx, RULER - len);
+    ctx.moveTo(sx, H - RULER);
+    ctx.lineTo(sx, H - RULER + len);
+    ctx.stroke();
+    if (big) {
+      ctx.globalAlpha = 0.85;
+      ctx.fillText(fmt(x), sx, 10);
+      ctx.fillText(fmt(x), sx, H - 3);
+    }
+  }
+
+  // Vertical rulers (left + right), labels rotated.
+  const y0 = Math.floor(-v.scrollY / minor) * minor;
+  const y1 = (H - 2 * RULER) / v.zoom - v.scrollY;
+  for (let y = y0; y <= y1 + minor; y += minor) {
+    const sy = Math.round(toScreenY(y)) + 0.5;
+    if (sy < RULER || sy > H - RULER) continue;
+    const big = isMultiple(y, label);
+    const len = big ? 11 : isMultiple(y, mid) ? 7 : 4;
+    ctx.globalAlpha = big ? 0.9 : 0.55;
+    ctx.beginPath();
+    ctx.moveTo(RULER, sy);
+    ctx.lineTo(RULER - len, sy);
+    ctx.moveTo(W - RULER, sy);
+    ctx.lineTo(W - RULER + len, sy);
+    ctx.stroke();
+    if (big) {
+      ctx.globalAlpha = 0.85;
+      for (const [cx, rot] of [
+        [9, -Math.PI / 2],
+        [W - 9, Math.PI / 2],
+      ] as const) {
+        ctx.save();
+        ctx.translate(cx, sy);
+        ctx.rotate(rot);
+        ctx.fillText(fmt(y), 0, 3);
+        ctx.restore();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
  * Measurement strips on all four edges, like a cutting mat. The numbers are
  * canvas units and follow scrolling and zooming; the strips stay pinned.
  */
@@ -54,85 +147,7 @@ export const Rulers = forwardRef<RulersHandle, { ink: string; background: string
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, W, H);
-
-        // Strips.
-        ctx.fillStyle = background;
-        ctx.fillRect(0, 0, W, RULER);
-        ctx.fillRect(0, H - RULER, W, RULER);
-        ctx.fillRect(0, 0, RULER, H);
-        ctx.fillRect(W - RULER, 0, RULER, H);
-
-        ctx.strokeStyle = ink;
-        ctx.fillStyle = ink;
-        ctx.lineWidth = 1;
-        ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
-
-        // Inner border.
-        ctx.globalAlpha = 0.55;
-        ctx.strokeRect(RULER + 0.5, RULER + 0.5, W - 2 * RULER - 1, H - 2 * RULER - 1);
-
-        const minor = niceStep(7, v.zoom);
-        const label = niceStep(70, v.zoom);
-        const mid = label / 2;
-        const toScreenX = (x: number) => (x + v.scrollX) * v.zoom + RULER;
-        const toScreenY = (y: number) => (y + v.scrollY) * v.zoom + RULER;
-        const isMultiple = (n: number, step: number) =>
-          Math.abs(n / step - Math.round(n / step)) < 1e-6;
-
-        // Horizontal rulers (top + bottom).
-        const x0 = Math.floor(-v.scrollX / minor) * minor;
-        const x1 = (W - 2 * RULER) / v.zoom - v.scrollX;
-        ctx.textAlign = 'center';
-        for (let x = x0; x <= x1 + minor; x += minor) {
-          const sx = Math.round(toScreenX(x)) + 0.5;
-          if (sx < RULER || sx > W - RULER) continue;
-          const big = isMultiple(x, label);
-          const len = big ? 11 : isMultiple(x, mid) ? 7 : 4;
-          ctx.globalAlpha = big ? 0.9 : 0.55;
-          ctx.beginPath();
-          ctx.moveTo(sx, RULER);
-          ctx.lineTo(sx, RULER - len);
-          ctx.moveTo(sx, H - RULER);
-          ctx.lineTo(sx, H - RULER + len);
-          ctx.stroke();
-          if (big) {
-            ctx.globalAlpha = 0.85;
-            ctx.fillText(fmt(x), sx, 10);
-            ctx.fillText(fmt(x), sx, H - 3);
-          }
-        }
-
-        // Vertical rulers (left + right), labels rotated.
-        const y0 = Math.floor(-v.scrollY / minor) * minor;
-        const y1 = (H - 2 * RULER) / v.zoom - v.scrollY;
-        for (let y = y0; y <= y1 + minor; y += minor) {
-          const sy = Math.round(toScreenY(y)) + 0.5;
-          if (sy < RULER || sy > H - RULER) continue;
-          const big = isMultiple(y, label);
-          const len = big ? 11 : isMultiple(y, mid) ? 7 : 4;
-          ctx.globalAlpha = big ? 0.9 : 0.55;
-          ctx.beginPath();
-          ctx.moveTo(RULER, sy);
-          ctx.lineTo(RULER - len, sy);
-          ctx.moveTo(W - RULER, sy);
-          ctx.lineTo(W - RULER + len, sy);
-          ctx.stroke();
-          if (big) {
-            ctx.globalAlpha = 0.85;
-            for (const [cx, rot] of [
-              [9, -Math.PI / 2],
-              [W - 9, Math.PI / 2],
-            ] as const) {
-              ctx.save();
-              ctx.translate(cx, sy);
-              ctx.rotate(rot);
-              ctx.fillText(fmt(y), 0, 3);
-              ctx.restore();
-            }
-          }
-        }
-        ctx.globalAlpha = 1;
+        paintRulers(ctx, W, H, v, ink, background);
       },
     }),
     [ink, background],
