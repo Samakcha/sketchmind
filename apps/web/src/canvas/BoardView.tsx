@@ -470,12 +470,12 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
         });
       } else {
         // Back to where it started: the page falls flat and the colour stays.
-        // It settles softly, further pulls taking a little longer, and lands at the
-        // size the dog-ear will have (bigger while the pointer is still over it),
-        // so the hand-over is seamless.
+        // It lands at the size the dog-ear will have (bigger while the pointer is
+        // still over it), so the hand-over is seamless.
         const rest = (cornerEl as HTMLElement).matches(':hover') ? REST * 1.25 : REST;
-        const ms = Math.min(1100, 450 + (f.progress - rest) * 0.9);
-        void f.animate(rest, ms, 'out').then(() => {
+        // Same motion and speed as a full turn, just in reverse.
+        const ms = Math.max(450, (TURN_MS * (f.progress - rest)) / f.end);
+        void f.animate(rest, ms).then(() => {
           setTheme(from);
           afterPaint(() => f.dispose());
         });

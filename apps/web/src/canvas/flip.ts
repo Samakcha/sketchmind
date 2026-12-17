@@ -44,8 +44,7 @@ export interface Flip {
   /** How far across the board a screen point is, from the bottom-left (0) to the top-right corner (1). */
   share(clientX: number, clientY: number): number;
   /** Animate to a fold distance. */
-  /** `ease`: 'inOut' for a full turn, 'out' for a page settling back down. */
-  animate(to: number, ms: number, ease?: 'inOut' | 'out'): Promise<void>;
+  animate(to: number, ms: number): Promise<void>;
   /** Fade the old side out instead of peeling it (reduced motion). */
   fade(ms?: number): Promise<void>;
   /** Remove the overlay. */
@@ -61,6 +60,12 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
   const W = board.clientWidth;
   const H = board.clientHeight;
   if (!W || !H) return null;
+
+  // The live grid is what shows through as the page peels. It fades in with the
+  // lift, so it never pops into the corner the moment the page is grabbed.
+  const liveGrid = board.querySelector<HTMLElement>('.sm-grid');
+  const gridShown = !!liveGrid && !liveGrid.hasAttribute('data-hidden');
+  if (liveGrid && gridShown) liveGrid.style.transition = 'none';
 
   const overlay = document.createElement('div');
   overlay.className = 'sm-flip';
@@ -145,6 +150,7 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
     // Shadows grow in as the page lifts past the dog-ear, so the hand-over
     // from the resting corner (and back) is seamless.
     const lift = Math.max(0, Math.min(1, (s - REST * 1.3) / 120));
+    if (liveGrid && gridShown) liveGrid.style.opacity = String(lift);
     flapWrap.style.filter = `drop-shadow(0 6px 14px rgb(0 0 0 / ${0.35 * lift}))`;
     flapShade.style.background = `linear-gradient(45deg, transparent ${s}px, rgb(0 0 0 / ${0.28 * lift}) ${s}px, rgb(255 255 255 / ${0.12 * lift}) ${s + s * LIFT * 0.6}px, rgb(0 0 0 / ${0.1 * lift}) ${s + s * LIFT}px)`;
     shade.style.background = `linear-gradient(45deg, rgb(0 0 0 / ${0.3 * lift}) ${s}px, transparent ${s + 60}px)`;
@@ -167,15 +173,14 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
       const r = board.getBoundingClientRect();
       return f([clientX - r.left, clientY - r.top]) / ((W + H) / SQRT2);
     },
-    animate(target, ms, ease = 'inOut') {
-      const curve = ease === 'out' ? easeOutCubic : easeInOutSine;
+    animate(target, ms) {
       cancelAnimationFrame(raf);
       const start = progress;
       const t0 = performance.now();
       return new Promise((resolve) => {
         const step = (now: number) => {
           const t = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
-          set(start + (target - start) * curve(t));
+          set(start + (target - start) * easeInOutSine(t));
           if (t < 1) raf = requestAnimationFrame(step);
           else resolve();
         };
@@ -200,6 +205,10 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
     dispose() {
       cancelAnimationFrame(raf);
       overlay.remove();
+      if (liveGrid && gridShown) {
+        liveGrid.style.opacity = '';
+        liveGrid.style.transition = '';
+      }
       // A page that fell back hands over to the dog-ear in place: no fade-in.
       if (progress <= REST * 1.25 + 0.5) {
         board.classList.add('sm-corner-instant');
@@ -215,10 +224,6 @@ export function prepareFlip(board: HTMLElement, toBackground: string): Flip | nu
 /** Wait until what React just rendered has been painted. */
 export function afterPaint(fn: () => void) {
   requestAnimationFrame(() => requestAnimationFrame(fn));
-}
-
-function easeOutCubic(t: number) {
-  return 1 - (1 - t) ** 3;
 }
 
 function easeInOutSine(t: number) {
