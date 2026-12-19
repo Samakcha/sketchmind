@@ -85,6 +85,8 @@ interface Props {
   onOpenBoard: (id: string) => void;
   /** Start a fresh, empty board. */
   onNewBoard: () => void;
+  /** A plan to draw as soon as the board opens (a shared /b/<id> link). */
+  initialFlow?: { title: string; text: string; mermaid: string };
 }
 
 /** Selection rectangle in wrapper pixels, for placing the floating AI button. */
@@ -108,7 +110,14 @@ const paperBack = (t: BoardTheme) => `color-mix(in srgb, ${THEMES[t].background}
 const PEEK = 76;
 const GRID = 20; // scene px per small square; every 5th line is stronger
 
-export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNewBoard }: Props) {
+export function BoardView({
+  board,
+  isDraft = false,
+  onCreated,
+  onOpenBoard,
+  onNewBoard,
+  initialFlow,
+}: Props) {
   const prefs = usePrefs();
   const [api, setApi] = useState<ExcalidrawAPI | null>(null);
   const [theme, setTheme] = useState<BoardTheme>(board.theme);
@@ -758,29 +767,50 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
 
   // Idea → flow: draw the plan's flowchart on the board (or the steps as a note
   // if there's no usable chart), and put the next steps in the chat.
-  const onIdeaPlan = useCallback(
-    async (p: IdeaPlan) => {
-      setIdeaOpen(false);
+  const applyPlan = useCallback(
+    async (
+      plan: { text: string; mermaid: string | null; title?: string },
+      chatTurn: { question: string; scopeLabel: string; provider?: string; model?: string },
+    ) => {
       if (!api) return;
-      const { text, mermaid } = splitPlan(p.text);
-      const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? 'Your idea';
-      const drawn = mermaid
-        ? await drawFlow(api, mermaid, title, themeRef.current).catch(() => false)
+      const title = plan.title ?? /^#\s+(.+)$/m.exec(plan.text)?.[1]?.trim() ?? 'Your idea';
+      const drawn = plan.mermaid
+        ? await drawFlow(api, plan.mermaid, title, themeRef.current).catch(() => false)
         : false;
-      if (!drawn) insertNote(api, text, themeRef.current);
+      if (!drawn) insertNote(api, plan.text, themeRef.current);
       setPrefs({ panelOpen: true, panelTab: 'chat' });
-      chat.addSummary(newBoardId(), text, {
+      chat.addSummary(newBoardId(), plan.text, {
         refs: {},
         labels: {},
         streaming: false,
-        provider: p.provider,
-        model: p.model,
-        question: `My idea: ${p.idea}`,
-        scopeLabel: 'Idea',
+        ...chatTurn,
       });
     },
     [api, chat],
   );
+  const onIdeaPlan = useCallback(
+    (p: IdeaPlan) => {
+      setIdeaOpen(false);
+      void applyPlan(splitPlan(p.text), {
+        question: `My idea: ${p.idea}`,
+        scopeLabel: 'Idea',
+        provider: p.provider,
+        model: p.model,
+      });
+    },
+    [applyPlan],
+  );
+
+  // A shared link: draw its plan once, as soon as the board is ready.
+  const drewInitial = useRef(false);
+  useEffect(() => {
+    if (!initialFlow || !api || !chat.loaded || drewInitial.current) return;
+    drewInitial.current = true;
+    void applyPlan(initialFlow, {
+      question: `Draw this plan: ${initialFlow.title}`,
+      scopeLabel: 'Shared link',
+    });
+  }, [initialFlow, api, chat.loaded, applyPlan]);
   const openDialog = useCallback(
     (name: 'imageExport' | 'jsonExport' | 'help') =>
       api?.updateScene({ appState: { openDialog: { name } } }),
@@ -1132,7 +1162,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
             key="idea"
             mode={prefs.mode}
             boardId={board.id}
-            onPlan={(p) => void onIdeaPlan(p)}
+            onPlan={onIdeaPlan}
             onClose={() => setIdeaOpen(false)}
           />
         )}

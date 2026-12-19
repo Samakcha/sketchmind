@@ -8,7 +8,8 @@ import { buildProviders } from './providers';
 // Load apps/server/.env when present (Node 22+ has this built in).
 if (existsSync('.env')) process.loadEnvFile('.env');
 
-const config = loadConfig(process.env);
+// Board links from the MCP point at the Vite dev server unless PUBLIC_URL says otherwise.
+const config = loadConfig({ PUBLIC_URL: 'http://localhost:5173', ...process.env });
 const providers = buildProviders(config);
 const app = createApp({
   config,

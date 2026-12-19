@@ -12,7 +12,10 @@ import {
   type AIStreamEventName,
   type AIStreamEvents,
   type BoardGraph,
+  SHARE_ID_RE,
 } from '@sketchmind/shared';
+import { memoryBoardStore, type BoardStore } from './boards';
+import { createSketchmindMcp } from './mcp';
 import { hashKey, ResultCache } from './cache';
 import type { ServerConfig } from './config';
 import { InvalidOutputError, runFindGaps } from './findGaps';
@@ -33,6 +36,8 @@ export interface AppDeps {
   /** Client IP from the runtime adapter (Node, Workers, ...). */
   getIp?: (c: Context) => string | undefined;
   log?: (msg: string) => void;
+  /** Shared flow boards (made through the MCP). Defaults to memory, for dev and tests. */
+  boards?: BoardStore;
 }
 
 const send = <K extends AIStreamEventName>(
@@ -53,7 +58,13 @@ const CHAT_HISTORY_CHARS = 24_000;
 
 const isEmpty = (g: BoardGraph) => g.nodes.length === 0 && g.dangling.length === 0;
 
-export function createApp({ config, providers, getIp, log = console.log }: AppDeps) {
+export function createApp({
+  config,
+  providers,
+  getIp,
+  log = console.log,
+  boards = memoryBoardStore(),
+}: AppDeps) {
   const app = new Hono();
   const limiter = new RateLimiter(config.rateLimitPerMinute, config.rateLimitPerDay);
   const cache = new ResultCache(config.cacheTtlSeconds * 1000);
@@ -343,6 +354,43 @@ export function createApp({ config, providers, getIp, log = console.log }: AppDe
         await sendFailure(stream, e, 'idea');
       }
     });
+  });
+
+  // Shared flow boards: opening /b/<id> in the app reads the board from here.
+  app.get('/api/boards/:id', async (c) => {
+    const id = c.req.param('id');
+    const board = SHARE_ID_RE.test(id) ? await boards.get(id).catch(() => null) : null;
+    if (!board)
+      return c.json(errorBody('not_found', 'This board link has expired or does not exist.'), 404);
+    c.header('cache-control', 'private, max-age=300');
+    return c.json(board);
+  });
+
+  // The Sketchmind MCP: AI assistants (Claude, ChatGPT, ...) call it to turn a plan into a board link.
+  const mcpLimiter = new RateLimiter(config.mcpRateLimitPerMinute, config.mcpRateLimitPerDay);
+  const mcp = createSketchmindMcp({
+    boards,
+    publicUrl: config.publicUrl,
+    log,
+    limit: (req) => {
+      const ip =
+        (config.trustProxy &&
+          (req?.headers.get('cf-connecting-ip') ??
+            req?.headers.get('x-forwarded-for')?.split(',')[0]?.trim())) ||
+        'unknown';
+      const rl = mcpLimiter.hit(ip);
+      return rl.ok ? 0 : rl.retryAfterSeconds;
+    },
+  });
+  app.all('/mcp', (c) => {
+    // Browsers send Origin; assistants' servers don't. Only our own pages may call from a browser.
+    const origin = c.req.header('origin');
+    if (origin && origin !== new URL(c.req.url).origin && !config.corsOrigins.includes(origin))
+      return c.json(
+        { jsonrpc: '2.0', error: { code: -32000, message: 'Origin not allowed.' } },
+        403,
+      );
+    return mcp.fetch(c.req.raw);
   });
 
   return app;

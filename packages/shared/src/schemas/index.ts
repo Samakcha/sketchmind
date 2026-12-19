@@ -129,7 +129,8 @@ export type AIErrorCode =
   | 'bad_request'
   | 'no_provider'
   | 'provider_failed'
-  | 'invalid_output';
+  | 'invalid_output'
+  | 'not_found';
 
 /** Parse a model reply as find-gaps JSON, tolerating ```json fences and stray prose. */
 export function parseFindGaps(

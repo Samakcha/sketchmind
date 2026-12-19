@@ -106,22 +106,24 @@ When the server starts, it prints the providers it will use, in order.
 
 ## Environment variables (`apps/server/.env`)
 
-| Variable                                           | Default                     | Meaning                                                                                     |
-| -------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------- |
-| `PORT`                                             | `8787`                      | API port                                                                                    |
-| `CORS_ORIGIN`                                      | `http://localhost:5173`     | Comma-separated origins allowed to call the API                                             |
-| `TRUST_PROXY`                                      | `false`                     | Read the client IP from `X-Forwarded-For` / `CF-Connecting-IP` (behind a CDN)               |
-| `AI_PROVIDER_ORDER`                                | `gemini,groq,openrouter`    | Providers to try, in order. Providers without a key or model are skipped                    |
-| `GEMINI_API_KEY`, `GEMINI_MODEL`                   |                             | Gemini, through its OpenAI-compatible endpoint. Any `*_MODEL` can list backups after commas |
-| `GEMINI_REASONING_EFFORT`, `GROQ_REASONING_EFFORT` | `low`                       | How long thinking models think first; lower answers sooner. Empty = model default           |
-| `GROQ_API_KEY`, `GROQ_MODEL`                       |                             | Groq                                                                                        |
-| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`           |                             | OpenRouter (`:free` models)                                                                 |
-| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`                  | `http://localhost:11434/v1` | Local Ollama                                                                                |
-| `AI_TIMEOUT_MS`                                    | `45000`                     | Max wait for the first token (and between tokens) before trying the next one                |
-| `AI_HEDGE_MS`                                      | `5000`                      | Head start before also asking the next provider; first to answer wins. 0 = off              |
-| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`      | `10`, `200`                 | Per-IP limits; over the limit you get a friendly 429                                        |
-| `MAX_NODES`, `MAX_CHARS`                           | `300`, `30000`              | Input size limits per request                                                               |
-| `CACHE_TTL_SECONDS`                                | `600`                       | How long identical requests are answered from cache                                         |
+| Variable                                              | Default                     | Meaning                                                                                     |
+| ----------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------- |
+| `PORT`                                                | `8787`                      | API port                                                                                    |
+| `CORS_ORIGIN`                                         | `http://localhost:5173`     | Comma-separated origins allowed to call the API                                             |
+| `TRUST_PROXY`                                         | `false`                     | Read the client IP from `X-Forwarded-For` / `CF-Connecting-IP` (behind a CDN)               |
+| `AI_PROVIDER_ORDER`                                   | `gemini,groq,openrouter`    | Providers to try, in order. Providers without a key or model are skipped                    |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`                      |                             | Gemini, through its OpenAI-compatible endpoint. Any `*_MODEL` can list backups after commas |
+| `GEMINI_REASONING_EFFORT`, `GROQ_REASONING_EFFORT`    | `low`                       | How long thinking models think first; lower answers sooner. Empty = model default           |
+| `GROQ_API_KEY`, `GROQ_MODEL`                          |                             | Groq                                                                                        |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`              |                             | OpenRouter (`:free` models)                                                                 |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`                     | `http://localhost:11434/v1` | Local Ollama                                                                                |
+| `AI_TIMEOUT_MS`                                       | `45000`                     | Max wait for the first token (and between tokens) before trying the next one                |
+| `AI_HEDGE_MS`                                         | `5000`                      | Head start before also asking the next provider; first to answer wins. 0 = off              |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`         | `10`, `200`                 | Per-IP limits; over the limit you get a friendly 429                                        |
+| `MAX_NODES`, `MAX_CHARS`                              | `300`, `30000`              | Input size limits per request                                                               |
+| `CACHE_TTL_SECONDS`                                   | `600`                       | How long identical requests are answered from cache                                         |
+| `PUBLIC_URL`                                          | the request's origin        | Where the web app lives, for MCP board links (`http://localhost:5173` in `pnpm dev`)        |
+| `MCP_RATE_LIMIT_PER_MINUTE`, `MCP_RATE_LIMIT_PER_DAY` | `20`, `300`                 | Per-IP limits on boards made through the MCP                                                |
 
 For the web app, `VITE_API_URL` (in `apps/web/.env`) is only needed when the API is on a
 different origin, which is usually only in production.
@@ -185,12 +187,40 @@ Functions. Set the same variables in the platform's settings. The rate limiter a
 each instance counts separately. That's fine for a small app; for stricter limits, swap in a shared store such
 as Upstash Redis or Cloudflare KV.
 
+## Sketchmind MCP: boards from Claude, ChatGPT and others
+
+The server is also an MCP server at `/mcp` (on the live site:
+`https://sketchmind.samakcha.workers.dev/mcp`). It has one tool, `create_flow_board`. An assistant sends a
+title, the next steps and a Mermaid flowchart, and gets back a link like `…/b/x7k2pq9m4t`. Opening the
+link draws the flowchart on a new board (as normal, editable shapes) and puts the steps in the chat. The
+board is copied into that browser; opening the same link again reopens that copy.
+
+- Links are random, 10 characters, and expire after 90 days. Anyone with a link can open a copy.
+- Boards are kept in Cloudflare KV (the `BOARDS` binding in `wrangler.jsonc`). The first
+  `pnpm run deploy` creates the namespace for you. In `pnpm dev` they're kept in memory.
+- No sign-in, and no AI calls on our side: the assistant writes the plan, Sketchmind only draws it.
+- KV's free tier allows 1,000 new boards a day across everyone.
+
+**Add it to Claude** (any plan; the Free plan allows one custom connector): Customize → Connectors →
+Add custom connector → paste the `/mcp` URL → Add. Then ask, for example, "Plan my hostel textbook swap
+app and draw it in Sketchmind."
+
+**Add it to ChatGPT:** go to chatgpt.com/plugins → + → Add custom MCP server → paste the `/mcp` URL
+under Server URL → Authentication: No authentication → confirm, create it, and install it.
+
+**Try it locally:** with `pnpm dev` running, the endpoint is `http://localhost:8787/mcp` and links point
+to `http://localhost:5173`. The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) can
+call the tool by hand.
+
 ## Data and privacy
 
 Boards are stored only in your browser. When you use an AI action, the text and structure
 of the selection are sent to a third-party AI provider through the Sketchmind server. Free
 tiers may use that data for training, so avoid sending anything sensitive. The Settings
 dialog in the app says the same.
+
+Boards made through the MCP are the exception: the plan an assistant sends is stored on the
+server (Cloudflare KV) for 90 days so its link works, and anyone with the link can open it.
 
 ## Roadmap
 

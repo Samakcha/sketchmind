@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+import { SHARE_ID_RE } from '@sketchmind/shared';
+import { createApp } from '../app';
+import { memoryBoardStore } from '../boards';
+import { loadConfig } from '../config';
+
+const chart = 'flowchart TD\n  A[Talk to students] --> B{Want it?}\n  B -->|Yes| C[Build MVP]';
+const args = {
+  title: 'Hostel textbook swap',
+  summary: 'Start small in one hostel.',
+  steps: ['Talk to 10 students', 'Build a simple web app'],
+  mermaid: chart,
+};
+
+function setup(env: Record<string, string> = {}) {
+  const boards = memoryBoardStore();
+  const app = createApp({
+    config: loadConfig({ PUBLIC_URL: 'https://sm.example', ...env }),
+    providers: [],
+    log: () => {},
+    boards,
+  });
+  return { app, boards };
+}
+
+/** The parts of a JSON-RPC tool reply these tests read. */
+interface Reply {
+  result: {
+    isError?: boolean;
+    content: { text: string }[];
+    structuredContent: { url: string; id: string };
+  };
+}
+
+const LEGACY = '2025-11-25';
+const MODERN = '2026-07-28';
+
+/** A 2025-era client: plain JSON-RPC over POST, no per-request _meta. */
+async function legacy(app: ReturnType<typeof createApp>, method: string, params: object = {}) {
+  const res = await app.request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': LEGACY,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  const text = await res.text();
+  // Legacy responses may come as one SSE event.
+  const json = text.startsWith('{') ? text : text.match(/^data: (.*)$/m)?.[1];
+  return { status: res.status, body: json ? JSON.parse(json) : null };
+}
+
+/** A 2026-07-28 client: every request carries its version and capabilities. */
+async function modern(
+  app: ReturnType<typeof createApp>,
+  method: string,
+  params: Record<string, unknown> = {},
+  headers: Record<string, string> = {},
+) {
+  const res = await app.request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': MODERN,
+      'mcp-method': method,
+      ...(typeof params.name === 'string' ? { 'mcp-name': params.name } : {}),
+      ...headers,
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 7,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': MODERN,
+          'io.modelcontextprotocol/clientCapabilities': {},
+          'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' },
+        },
+      },
+    }),
+  });
+  return { status: res.status, body: (await res.json()) as Reply };
+}
+
+describe('MCP, 2025-era clients', () => {
+  it('initializes and lists the tool', async () => {
+    const { app } = setup();
+    const init = await legacy(app, 'initialize', {
+      protocolVersion: LEGACY,
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1' },
+    });
+    expect(init.status).toBe(200);
+    expect(init.body.result.serverInfo.name).toBe('sketchmind');
+    const list = await legacy(app, 'tools/list');
+    const tool = list.body.result.tools[0];
+    expect(tool.name).toBe('create_flow_board');
+    expect(tool.inputSchema.required).toEqual(['title', 'steps', 'mermaid']);
+  });
+
+  it('creates a board and returns its link', async () => {
+    const { app, boards } = setup();
+    const r = await legacy(app, 'tools/call', { name: 'create_flow_board', arguments: args });
+    expect(r.body.result.isError).toBeFalsy();
+    const { url, id } = r.body.result.structuredContent;
+    expect(id).toMatch(SHARE_ID_RE);
+    expect(url).toBe(`https://sm.example/b/${id}`);
+    expect(r.body.result.content[0].text).toContain(url);
+    const saved = await boards.get(id);
+    expect(saved?.title).toBe('Hostel textbook swap');
+
+    const res = await app.request(`/api/boards/${id}`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { mermaid: string }).mermaid).toBe(chart);
+  });
+
+  it('explains what to fix when the chart is not allowed', async () => {
+    const { app } = setup();
+    const r = await legacy(app, 'tools/call', {
+      name: 'create_flow_board',
+      arguments: { ...args, mermaid: `${chart}\n  click A "https://x.example"` },
+    });
+    expect(r.body.result.isError).toBe(true);
+    expect(r.body.result.content[0].text).toMatch(/click/);
+  });
+});
+
+describe('MCP, 2026-07-28 clients', () => {
+  it('answers server/discover', async () => {
+    const { app } = setup();
+    const r = await modern(app, 'server/discover');
+    expect(r.status).toBe(200);
+    expect(JSON.stringify(r.body.result)).toContain(MODERN);
+  });
+
+  it('creates a board in one stateless call', async () => {
+    const { app } = setup();
+    const r = await modern(app, 'tools/call', { name: 'create_flow_board', arguments: args });
+    expect(r.status).toBe(200);
+    expect(r.body.result.structuredContent.url).toMatch(/^https:\/\/sm\.example\/b\//);
+  });
+
+  it('rate limits board creation', async () => {
+    const { app } = setup({ MCP_RATE_LIMIT_PER_MINUTE: '1' });
+    await modern(app, 'tools/call', { name: 'create_flow_board', arguments: args });
+    const r = await modern(app, 'tools/call', { name: 'create_flow_board', arguments: args });
+    expect(r.body.result.isError).toBe(true);
+    expect(r.body.result.content[0].text).toMatch(/Try again/);
+  });
+});
+
+describe('MCP endpoint', () => {
+  it('refuses browser calls from other sites', async () => {
+    const { app } = setup();
+    const r = await modern(app, 'server/discover', {}, { origin: 'https://evil.example' });
+    expect(r.status).toBe(403);
+  });
+});
+
+describe('GET /api/boards/:id', () => {
+  it('404s for unknown or malformed ids', async () => {
+    const { app } = setup();
+    expect((await app.request('/api/boards/abcdefghjk')).status).toBe(404);
+    expect((await app.request('/api/boards/..%2Fx')).status).toBe(404);
+  });
+});

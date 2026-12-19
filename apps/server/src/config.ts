@@ -22,6 +22,10 @@ export interface ServerConfig {
   maxChars: number;
   cacheTtlSeconds: number;
   trustProxy: boolean;
+  /** Where the web app lives, for board links. Empty: the origin the request came to. */
+  publicUrl: string;
+  mcpRateLimitPerMinute: number;
+  mcpRateLimitPerDay: number;
 }
 
 const int = (v: string | undefined, fallback: number) => {
@@ -83,5 +87,9 @@ export function loadConfig(env: Env): ServerConfig {
     maxChars: int(env.MAX_CHARS, 30_000),
     cacheTtlSeconds: int(env.CACHE_TTL_SECONDS, 600),
     trustProxy: env.TRUST_PROXY === 'true',
+    publicUrl: (env.PUBLIC_URL ?? '').replace(/\/$/, ''),
+    // Many people's assistants can share one IP, so these are higher than the app's.
+    mcpRateLimitPerMinute: int(env.MCP_RATE_LIMIT_PER_MINUTE, 20),
+    mcpRateLimitPerDay: int(env.MCP_RATE_LIMIT_PER_DAY, 300),
   };
 }

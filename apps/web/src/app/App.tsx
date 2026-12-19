@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BoardList } from '../boards/BoardList';
 import { db, draftBoard, type Board } from '../boards/db';
+import { useSharedLink, rememberShared } from './sharedLink';
 import { BoardView } from '../canvas/BoardView';
 import { PageFade } from '../ui/motion';
 
@@ -11,6 +12,7 @@ type Route = { name: 'draft' } | { name: 'list' } | { name: 'board'; id: string 
  *   (no hash) or #/new  → a fresh, empty board (saved once you draw on it)
  *   #/boards            → the board list
  *   #/b/<id>            → a saved board
+ * Plus one real path: /b/<share id> opens a board an AI assistant made (see sharedLink.ts).
  */
 function readRoute(): Route {
   const h = window.location.hash;
@@ -42,6 +44,7 @@ const go = {
 };
 
 export function App() {
+  const shared = useSharedLink();
   const [route, visit] = useHashRoute();
   const [board, setBoard] = useState<Board | null | undefined>(undefined);
   const [isDraft, setIsDraft] = useState(false);
@@ -60,6 +63,38 @@ export function App() {
       cancelled = true;
     };
   }, [route, visit]);
+
+  if (shared.status === 'loading') return null;
+  if (shared.status === 'missing') {
+    return (
+      <div className="sm-home grid place-items-center" data-theme="light">
+        <div className="max-w-sm px-6 text-center">
+          <p className="mb-3">This board link has expired or doesn't exist.</p>
+          <button type="button" className="sm-btn-primary" onClick={go.draft}>
+            Start a new board
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (shared.status === 'ready') {
+    const { board: sharedBoard, flow, shareId } = shared;
+    return (
+      <PageFade key={sharedBoard.id}>
+        <BoardView
+          board={sharedBoard}
+          isDraft
+          initialFlow={flow}
+          onCreated={(id) => {
+            rememberShared(shareId, id);
+            window.history.replaceState(null, '', `/#/b/${id}`);
+          }}
+          onOpenBoard={go.board}
+          onNewBoard={go.draft}
+        />
+      </PageFade>
+    );
+  }
 
   if (route.name === 'list')
     return (

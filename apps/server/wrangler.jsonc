@@ -11,11 +11,14 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "../web/dist",
-    // Only /api/* runs the Worker; everything else is a static file.
-    "run_worker_first": ["/api/*"],
+    // Only /api/* and the MCP endpoint run the Worker; everything else is a static file.
+    "run_worker_first": ["/api/*", "/mcp"],
     "not_found_handling": "single-page-application",
   },
   "observability": { "enabled": true },
+  // Boards made through the MCP (sketchmind.../b/<id>). No id needed: the first
+  // `pnpm run deploy` creates the namespace and writes its id here.
+  "kv_namespaces": [{ "binding": "BOARDS" }],
   // Settings that aren't secret. Keep the model names in step with your .env.
   "vars": {
     "AI_PROVIDER_ORDER": "gemini,groq,openrouter",

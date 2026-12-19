@@ -1,0 +1,91 @@
+import { z } from 'zod';
+
+/**
+ * Shared flow boards: an AI assistant (through the Sketchmind MCP) sends a plan
+ * and a Mermaid flowchart, the server keeps it under a random id, and opening
+ * /b/<id> draws it on a new board in the visitor's browser.
+ */
+export const SHARED_LIMITS = {
+  maxTitle: 120,
+  maxSummary: 600,
+  maxStep: 300,
+  maxSteps: 15,
+  maxMermaid: 8000,
+  maxNodes: 40,
+  /** Links stop working after this many days. */
+  ttlDays: 90,
+} as const;
+
+/** 10 characters from a 31-letter alphabet (no 0/o, 1/l/i): about 50 bits, unguessable. */
+const ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+const ID_LENGTH = 10;
+export const SHARE_ID_RE = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
+
+export function newShareId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
+  // 248 is the largest multiple of 31 below 256; skipping above it keeps every letter equally likely.
+  let id = '';
+  while (id.length < ID_LENGTH) {
+    for (const b of bytes) {
+      if (b < 248 && id.length < ID_LENGTH) id += ID_ALPHABET[b % ID_ALPHABET.length];
+    }
+    crypto.getRandomValues(bytes);
+  }
+  return id;
+}
+
+/**
+ * Why a flowchart is refused, or null when it's fine. Interactive or styling
+ * directives (click handlers, init blocks, classes) are not allowed: the
+ * chart only describes boxes and arrows.
+ */
+export function mermaidProblem(src: string): string | null {
+  const text = src.trim();
+  if (!/^(flowchart|graph)\s+(TD|TB|BT|LR|RL)\b/i.test(text))
+    return 'The chart must start with "flowchart TD" (or LR).';
+  const lines = text.split('\n').map((l) => l.trim());
+  if (
+    lines.some((l) => /^(click|style|classDef|class|linkStyle)\b/i.test(l) || l.startsWith('%%{'))
+  )
+    return 'Leave out click, style, class and init lines; the board draws its own style.';
+  const ids = new Set(text.match(/\b[A-Za-z][\w]*(?=\s*[[({>])/g) ?? []);
+  if (ids.size > SHARED_LIMITS.maxNodes)
+    return `Keep the chart to at most ${SHARED_LIMITS.maxNodes} boxes.`;
+  return null;
+}
+
+const line = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .transform((s) => s.replace(/\s+/g, ' '));
+
+export const SharedFlowSchema = z.object({
+  title: line(SHARED_LIMITS.maxTitle),
+  summary: line(SHARED_LIMITS.maxSummary).optional(),
+  steps: z.array(line(SHARED_LIMITS.maxStep)).min(1).max(SHARED_LIMITS.maxSteps),
+  mermaid: z
+    .string()
+    .trim()
+    .max(SHARED_LIMITS.maxMermaid)
+    .superRefine((s, ctx) => {
+      const problem = mermaidProblem(s);
+      if (problem) ctx.addIssue({ code: 'custom', message: problem });
+    }),
+});
+export type SharedFlowInput = z.input<typeof SharedFlowSchema>;
+export type SharedFlow = z.output<typeof SharedFlowSchema>;
+
+/** What the server stores and GET /api/boards/:id returns. */
+export interface SharedBoard extends SharedFlow {
+  id: string;
+  createdAt: number;
+}
+
+/** The title and steps as Markdown, the same shape as Idea → flow's plan text. */
+export function sharedToMarkdown(b: Pick<SharedFlow, 'title' | 'summary' | 'steps'>): string {
+  const steps = b.steps.map((s, i) => `${i + 1}. ${s.replace(/^\d+[.)]\s*/, '')}`).join('\n');
+  return [`# ${b.title}`, b.summary, `## Next steps\n${steps}`].filter(Boolean).join('\n\n');
+}
