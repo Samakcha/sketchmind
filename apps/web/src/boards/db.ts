@@ -73,14 +73,27 @@ export interface NotePage {
 export const NOTE_COLORS = ['yellow', 'green', 'blue', 'pink'] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
 
-/** A board's notepad: its pages, the bin (most recent last) and where the pad sits. */
+/** Where a note peeled off the pad is stuck on the board: its top-left in scene units, and a slight tilt (degrees). */
+export interface NoteSpot {
+  x: number;
+  y: number;
+  rot: number;
+}
+export type StuckNote = NotePage & NoteSpot;
+
+/** A board's notepad: its pages, the notes stuck on the board, the bin (most recent last) and where the pad sits. */
 export interface Notepad {
   boardId: string;
   pages: NotePage[];
   /** Index of the page on top. */
   current: number;
-  /** Binned pages, most recent last, with where they were so they go back there. */
-  bin: { page: NotePage; index: number }[];
+  /** Notes peeled off the pad and stuck on the board. Missing in older saves. */
+  stuck?: StuckNote[];
+  /**
+   * Binned pages, most recent last, with where they were so they go back
+   * there: a place in the pad, or a spot on the board (`at`).
+   */
+  bin: { page: NotePage; index: number; at?: NoteSpot }[];
   open: boolean;
   /** Top-left of the pad in the board area, in px. Unset: the starting spot. */
   pos?: { x: number; y: number };

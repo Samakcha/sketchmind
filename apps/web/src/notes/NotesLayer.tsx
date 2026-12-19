@@ -11,21 +11,24 @@ import { flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { LuTrash2 } from 'react-icons/lu';
 import { getSceneVersion } from '@excalidraw/excalidraw';
-import { db, type NoteColor } from '../boards/db';
+import { db, type NoteColor, type NotePage } from '../boards/db';
 import type { ExcalidrawAPI } from '../canvas/canvasOps';
 import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from '../canvas/flip';
 import { crumpleIntoBin, unfoldFromBin } from './crumple';
 import { Bin } from './Bin';
 import { NOTE_PAPER, Notepad, PAD_W } from './Notepad';
 import { RadialMenu, type RadialChoice } from './RadialMenu';
-import { reverse, UnifiedHistory } from './history';
+import { StuckNotes, type BoardView } from './StuckNotes';
+import { reverse, UnifiedHistory, type NoteMove } from './history';
 import {
   addPage,
   binPage,
   emptyPad,
   goTo,
-  nextPage,
+  moveStuck,
+  peelPage,
   restorePage,
+  unpeelPage,
   updatePage,
   type PadState,
 } from './notepadModel';
@@ -36,8 +39,25 @@ export const HOLD_MS = 600;
 const HOLD_SLOP = 6;
 const START = { x: 96, y: 64 };
 const FLIP_MS = 600;
-/** How far across the note the corner must be pulled before the page turns. */
-const PULL_COMMIT = 0.45;
+/** How far (px) the corner is pulled before the note comes away from the pad. */
+const DETACH = 90;
+
+/** A note's slight tilt once stuck on the board (−2.5° to 2.5°), the same every time. */
+function tiltOf(id: string) {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return ((Math.abs(h) % 51) - 25) / 10;
+}
+
+/** A note in your hand, peeled off the pad (client px; `carry`: it has come away). */
+interface Held {
+  page: NotePage;
+  left: number;
+  top: number;
+  grab: { x: number; y: number };
+  rot: number;
+  carry: boolean;
+}
 
 export interface NotesHandle {
   /** Show or hide the notepad (the top bar's Notes button). */
@@ -73,8 +93,17 @@ export const NotesLayer = forwardRef<
   /** 'auto': shown for a throw or a take-out, hides by itself. 'manual': the user asked for it. */
   const [binShown, setBinShown] = useState<false | 'auto' | 'manual'>(false);
   const [lid, setLid] = useState(false);
-  const [radial, setRadial] = useState<{ x: number; y: number; on: 'board' | 'note' } | null>(null);
+  const [radial, setRadial] = useState<{
+    x: number;
+    y: number;
+    on: 'board' | 'note';
+    /** A note stuck on the board (otherwise the pad's top note). */
+    noteId?: string;
+  } | null>(null);
   const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
+  const [view, setView] = useState<BoardView>({ x: 0, y: 0, zoom: 1 });
+  const [held, setHeld] = useState<Held | null>(null);
+  const [landed, setLanded] = useState<string | null>(null);
 
   const padRef = useRef(pad);
   padRef.current = pad;
@@ -93,7 +122,9 @@ export const NotesLayer = forwardRef<
     setLoaded(false);
     void db.notepads.get(boardId).then((n) => {
       if (cancelled) return;
-      setPadState(n ? { pages: n.pages, current: n.current, bin: n.bin } : emptyPad());
+      setPadState(
+        n ? { pages: n.pages, current: n.current, bin: n.bin, stuck: n.stuck ?? [] } : emptyPad(),
+      );
       setOpenState(n?.open ?? false);
       setPos(n?.pos ?? START);
       setLoaded(true);
@@ -107,7 +138,7 @@ export const NotesLayer = forwardRef<
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(() => {
-      const empty = !pad.pages.length && !pad.bin.length && !open;
+      const empty = !pad.pages.length && !pad.bin.length && !pad.stuck.length && !open;
       void (empty
         ? db.notepads.delete(boardId)
         : db.notepads.put({ boardId, ...pad, open, pos, updatedAt: Date.now() }));
@@ -116,6 +147,30 @@ export const NotesLayer = forwardRef<
   }, [loaded, boardId, pad, open, pos]);
 
   useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
+
+  // Follow the board's scroll and zoom, so stuck notes move with the drawing.
+  useEffect(() => {
+    if (!api) return;
+    const update = () => {
+      const b = boardRef.current?.getBoundingClientRect();
+      if (!b) return;
+      const st = api.getAppState();
+      const z = st.zoom.value;
+      const v = {
+        x: st.offsetLeft - b.left + st.scrollX * z,
+        y: st.offsetTop - b.top + st.scrollY * z,
+        zoom: z,
+      };
+      setView((o) => (o.x === v.x && o.y === v.y && o.zoom === v.zoom ? o : v));
+    };
+    update();
+    const off = api.onChange(update);
+    window.addEventListener('resize', update);
+    return () => {
+      off();
+      window.removeEventListener('resize', update);
+    };
+  }, [api, boardRef]);
 
   const setPad = (fn: (s: PadState) => PadState) => {
     padRef.current = fn(padRef.current);
@@ -160,29 +215,45 @@ export const NotesLayer = forwardRef<
     void el.offsetWidth;
     el.classList.add('sm-corner-nudge');
   };
-  /** The next note, or a new one after the last. */
-  const turnForward = (corner?: HTMLElement) => {
-    const after = nextPage(padRef.current);
-    if (!after) return corner && nudge(corner);
-    turnPage(() => setPad(() => after));
+
+  /** Board-area point (client px) to scene coordinates. */
+  const toScene = (left: number, top: number) => {
+    const st = api!.getAppState();
+    const z = st.zoom.value;
+    return { x: (left - st.offsetLeft) / z - st.scrollX, y: (top - st.offsetTop) / z - st.scrollY };
   };
+  const settle = (id: string) => {
+    setLanded(id);
+    setTimeout(() => setLanded((l) => (l === id ? null : l)), 450);
+  };
+
   /**
-   * Pulling the curled corner, like the board's: the page follows the pointer
-   * the whole way. Let go past PULL_COMMIT and it turns over; otherwise it
-   * lays back down. A click without pulling just turns the page.
+   * Peeling the top note off the pad, like a real sticky note: grab the curled
+   * corner and pull. The paper curls up off the pad (the board's page-turn
+   * peel), and once pulled far enough it comes away in your hand, the next
+   * note already waiting on the pad. Carry it anywhere and let go: it sticks
+   * to the board there. Let go before it comes off and it lays back down;
+   * drop it back on the pad and it goes back on top.
    */
   const pullCorner = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || busy.current || isFlipping()) return;
+    if (e.button !== 0 || busy.current || isFlipping() || !api) return;
     e.preventDefault();
     e.stopPropagation();
     const corner = e.currentTarget;
     const before = padRef.current;
-    const after = nextPage(before);
+    const page = before.pages[before.current];
+    const el = pageRef.current;
+    if (!page || !el) return;
+    const rect = el.getBoundingClientRect();
+    const grab = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const rot = tiltOf(page.id);
     const x0 = e.clientX;
     const y0 = e.clientY;
-    let flip: Flip | null = null;
+    let last = { x: x0, y: y0 };
+    let started = false;
+    let carrying = false;
     let ended = false;
-    let pulled = 0;
+    let flip: Flip | null = null;
 
     const stop = () => {
       document.documentElement.classList.remove('sm-grabbing');
@@ -191,51 +262,87 @@ export const NotesLayer = forwardRef<
       window.removeEventListener('pointercancel', release);
       window.removeEventListener('blur', release);
     };
-    const finish = (turn: boolean) => {
-      if (ended) return;
-      ended = true;
-      stop();
-      if (!flip) return turnForward(corner);
-      const f = flip;
-      if (turn) {
-        const left = 1 - f.progress / f.end;
-        void f.animate(f.end, Math.max(250, FLIP_MS * left)).then(() => f.dispose());
-      } else {
-        const ms = Math.max(250, (FLIP_MS * (f.progress - REST)) / f.end);
-        void f.animate(REST, ms).then(() => {
-          setPad(() => before);
-          afterPaint(() => f.dispose());
-        });
-      }
+    const putBack = () => {
+      setPad(() => before);
+      setHeld(null);
     };
     const move = (ev: PointerEvent) => {
       if (ended) return;
-      if (!flip) {
-        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
-        const el = pageRef.current;
-        const page = before.pages[before.current];
-        flip =
-          after && el && page && !reduced() ? prepareFlip(el, NOTE_PAPER[page.color].back) : null;
-        if (!flip) {
-          ended = true;
-          stop();
-          if (!after) nudge(corner);
-          return;
-        }
-        const copy = el!.querySelector<HTMLTextAreaElement>('.sm-flip textarea');
-        if (copy) copy.value = page!.text;
-        flushSync(() => setPad(() => after!));
+      last = { x: ev.clientX, y: ev.clientY };
+      const dist = Math.hypot(ev.clientX - x0, ev.clientY - y0);
+      if (!started) {
+        if (dist < 4) return;
+        started = true;
+        flip = reduced() ? null : prepareFlip(el, NOTE_PAPER[page.color].back);
+        const copy = el.querySelector<HTMLTextAreaElement>('.sm-flip textarea');
+        if (copy) copy.value = page.text;
+        // Underneath, the pad already shows the next note.
+        flushSync(() => {
+          setHeld({ page, left: rect.left, top: rect.top, grab, rot, carry: false });
+          setPad((s) => peelPage(s, page.id, { x: 0, y: 0, rot }));
+        });
       }
-      flip.set(Math.max(REST, flip.fromPoint(ev.clientX, ev.clientY)));
-      pulled = flip.share(ev.clientX, ev.clientY);
+      if (!carrying) {
+        if (flip) flip.set(Math.max(REST, flip.fromPoint(ev.clientX, ev.clientY)));
+        if (flip && dist < DETACH) return;
+        // It comes away from the pad.
+        carrying = true;
+        flip?.dispose();
+        flip = null;
+      }
+      setHeld(
+        (h) => h && { ...h, carry: true, left: ev.clientX - grab.x, top: ev.clientY - grab.y },
+      );
     };
-    const release = () => finish(!!flip && pulled >= PULL_COMMIT);
+    const release = () => {
+      if (ended) return;
+      ended = true;
+      stop();
+      if (!started) return nudge(corner); // a click: the corner has to be pulled
+      if (!carrying) {
+        const f = flip;
+        if (!f) return putBack();
+        const ms = Math.max(250, (FLIP_MS * (f.progress - REST)) / f.end);
+        void f.animate(REST, ms).then(() => {
+          flushSync(putBack);
+          afterPaint(() => f.dispose());
+        });
+        return;
+      }
+      // Dropped back on the pad: it goes back on top.
+      const pad = pageRef.current?.getBoundingClientRect();
+      if (pad && last.x > pad.left && last.x < pad.right && last.y > pad.top && last.y < pad.bottom)
+        return putBack();
+      // Stuck down where it was let go (kept on the board).
+      const b = boardRef.current!.getBoundingClientRect();
+      const px = Math.max(b.left + 20, Math.min(last.x, b.right - 20));
+      const py = Math.max(b.top + 20, Math.min(last.y, b.bottom - 20));
+      const z = api.getAppState().zoom.value;
+      const spot = { ...toScene(px - grab.x * z, py - grab.y * z), rot };
+      flushSync(() => {
+        setPad((s) => moveStuck(s, page.id, spot));
+        setHeld(null);
+      });
+      settle(page.id);
+      history.current.note('peel', page.id, spot);
+    };
 
     document.documentElement.classList.add('sm-grabbing');
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
     window.addEventListener('blur', release);
+  };
+
+  /** The keyboard's way to peel: the top note is stuck on the board just beside the pad. */
+  const stickBeside = () => {
+    const page = padRef.current.pages[padRef.current.current];
+    const r = pageRef.current?.getBoundingClientRect();
+    if (!api || !page || !r) return;
+    const spot = { ...toScene(r.right + 90, r.top + 10), rot: tiltOf(page.id) };
+    setPad((s) => peelPage(s, page.id, spot));
+    settle(page.id);
+    history.current.note('peel', page.id, spot);
   };
 
   const newPage = () => {
@@ -263,18 +370,25 @@ export const NotesLayer = forwardRef<
   };
 
   // ── Throwing a note away, and taking it back out ────────────────────────
+  const stuckEl = (id: string) =>
+    boardRef.current?.querySelector<HTMLElement>(
+      `.sm-stuck[data-note-id="${CSS.escape(id)}"] .sm-sticky`,
+    ) ?? null;
   const throwAway = async (id: string, record = true) => {
     if (busy.current) return;
     const el = pageRef.current;
-    if (!padRef.current.pages.some((p) => p.id === id)) return;
+    const onBoard = padRef.current.stuck.some((p) => p.id === id);
+    if (!onBoard && !padRef.current.pages.some((p) => p.id === id)) return;
     busy.current = true;
     try {
-      await showPad();
-      // Show the note being thrown: it may not be the one on top (redo).
-      const i = padRef.current.pages.findIndex((p) => p.id === id);
-      if (i !== padRef.current.current) flushSync(() => setPad((s) => goTo(s, i)));
+      if (!onBoard) {
+        await showPad();
+        // Show the note being thrown: it may not be the one on top (redo).
+        const i = padRef.current.pages.findIndex((p) => p.id === id);
+        if (i !== padRef.current.current) flushSync(() => setPad((s) => goTo(s, i)));
+      }
       void showBin('auto');
-      const page = pageRef.current ?? el;
+      const page = onBoard ? stuckEl(id) : (pageRef.current ?? el);
       const thrown = page
         ? crumpleIntoBin(
             page,
@@ -300,13 +414,14 @@ export const NotesLayer = forwardRef<
     if (!item) return;
     busy.current = true;
     try {
-      await showPad();
+      if (!item.at) await showPad();
       await showBin('auto');
       const mouth = mouthRef.current?.getBoundingClientRect() ?? null;
       lift(380);
       flushSync(() => setPad((s) => restorePage(s, item.page.id)));
       if (record) history.current.note('restore', item.page.id);
-      if (pageRef.current) await unfoldFromBin(pageRef.current, item.page.id, mouth);
+      const page = item.at ? stuckEl(item.page.id) : pageRef.current;
+      if (page) await unfoldFromBin(page, item.page.id, mouth);
       if (!padRef.current.bin.length && binRef.current === 'manual') setBinShown('auto');
       hideBinSoon();
     } finally {
@@ -343,13 +458,26 @@ export const NotesLayer = forwardRef<
     if (busy.current) return;
     const e = history.current.undo();
     if (e.kind === 'board') return boardKey(false);
-    void (reverse(e) === 'restore' ? takeOut(e.pageId, false) : throwAway(e.pageId, false));
+    replay(reverse(e), e);
   };
   redoRef.current = () => {
     if (busy.current) return;
     const e = history.current.redo();
     if (e.kind === 'board') return boardKey(true);
-    void (e.type === 'bin' ? throwAway(e.pageId, false) : takeOut(e.pageId, false));
+    replay(e.type, e);
+  };
+  /** Do a note move again (redo) or its opposite (undo), without recording it. */
+  const replay = (type: NoteMove['type'], e: NoteMove) => {
+    if (type === 'bin') return void throwAway(e.pageId, false);
+    if (type === 'restore') return void takeOut(e.pageId, false);
+    if (type === 'unpeel') {
+      setOpen(true);
+      return setPad((s) => unpeelPage(s, e.pageId));
+    }
+    if (e.at) {
+      setPad((s) => peelPage(s, e.pageId, e.at!));
+      settle(e.pageId);
+    }
   };
 
   // Every board change (one per gesture) leaves a marker in the shared order.
@@ -444,8 +572,8 @@ export const NotesLayer = forwardRef<
       const typing = document.activeElement;
       if (
         typing instanceof HTMLElement &&
-        typing.closest('[data-notepad]') &&
-        !t.closest('[data-notepad]')
+        typing.closest('[data-notepad], .sm-stuck') &&
+        !t.closest('[data-notepad], .sm-stuck')
       )
         typing.blur();
       if (e.button !== 0 || !e.isPrimary) return;
@@ -466,7 +594,8 @@ export const NotesLayer = forwardRef<
       show = setTimeout(() => setRing(at), 120);
       fire = setTimeout(() => {
         cancel();
-        setRadial({ ...at, on: onNote ? 'note' : 'board' });
+        const noteId = t.closest<HTMLElement>('[data-note-id]')?.dataset.noteId;
+        setRadial({ ...at, on: onNote ? 'note' : 'board', noteId });
       }, HOLD_MS);
     };
     const onMove = (e: PointerEvent) => {
@@ -493,6 +622,7 @@ export const NotesLayer = forwardRef<
   const current = pad.pages[pad.current];
   const pick = (c: RadialChoice) => {
     const on = radial?.on;
+    const noteId = radial?.noteId;
     setRadial(null);
     if (c === 'undo') return undoRef.current();
     if (c === 'redo') return redoRef.current();
@@ -505,7 +635,10 @@ export const NotesLayer = forwardRef<
       return newPage();
     }
     // Bin
-    if (on === 'note') return current && void throwAway(current.id);
+    if (on === 'note') {
+      const id = noteId ?? current?.id;
+      return id && void throwAway(id);
+    }
     setBinShown(binRef.current ? false : 'manual');
   };
 
@@ -519,6 +652,41 @@ export const NotesLayer = forwardRef<
 
   return (
     <>
+      {loaded && (
+        <StuckNotes
+          notes={pad.stuck}
+          view={view}
+          hidden={held?.page.id}
+          landed={landed}
+          onText={(id, text) => setPad((s) => updatePage(s, id, { text }))}
+          onMove={(id, at) => setPad((s) => moveStuck(s, id, at))}
+          onBin={(id) => void throwAway(id)}
+        />
+      )}
+      {held?.carry && (
+        <div
+          className="sm-held"
+          style={{
+            left: held.left,
+            top: held.top,
+            ['--z' as string]: view.zoom,
+            ['--gx' as string]: `${held.grab.x}px`,
+            ['--gy' as string]: `${held.grab.y}px`,
+            ['--rot' as string]: `${held.rot}deg`,
+          }}
+          aria-hidden
+        >
+          <div
+            className="sm-sticky sm-sticky-flat"
+            style={{
+              ['--paper' as string]: NOTE_PAPER[held.page.color].paper,
+              ['--back' as string]: NOTE_PAPER[held.page.color].back,
+            }}
+          >
+            <textarea className="sm-note-text" value={held.page.text} readOnly tabIndex={-1} />
+          </div>
+        </div>
+      )}
       <AnimatePresence>
         {open && loaded && (
           <Notepad
@@ -537,7 +705,7 @@ export const NotesLayer = forwardRef<
             onColor={(id, color: NoteColor) => setPad((s) => updatePage(s, id, { color }))}
             onGo={go}
             onAdd={newPage}
-            onNext={() => turnForward()}
+            onNext={stickBeside}
             onPullCorner={pullCorner}
             onBin={(id) => void throwAway(id)}
           />

@@ -18,8 +18,8 @@ export const PAD_W = NOTE_SIZE + 56;
 
 /**
  * The notepad: a sticky note that floats over the board, with its tools in a
- * column beside it. Drag it by the note's top (the sticky strip). Click the
- * curled corner for the next note. The ref is the note itself (what flips,
+ * column beside it. Drag it by the note's top (the sticky strip). Pull the
+ * curled corner to peel the top note off and stick it on the board. The ref is the note itself (what flips,
  * crumples and unfolds).
  */
 export const Notepad = forwardRef<
@@ -34,7 +34,7 @@ export const Notepad = forwardRef<
     onColor: (id: string, color: NoteColor) => void;
     onGo: (index: number) => void;
     onAdd: () => void;
-    /** Turn to the next note (keyboard on the corner). */
+    /** Peel the top note off and stick it beside the pad (keyboard on the corner). */
     onNext: () => void;
     /** Pointer down on the curled corner: pull it to turn the page. */
     onPullCorner: (e: React.PointerEvent<HTMLButtonElement>) => void;
@@ -44,7 +44,6 @@ export const Notepad = forwardRef<
   const { pos, pages, current, onMove } = props;
   const page = pages[current];
   const color = page?.color ?? 'yellow';
-  const hasNext = current + 1 < pages.length;
   // The sheets showing under this one: the next notes' colours, or this one's.
   const under = [1, 2].map((k) => pages[current + k]?.color ?? color);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
@@ -154,10 +153,8 @@ export const Notepad = forwardRef<
               onPointerDown={props.onPullCorner}
               // Pointer clicks are handled on pointer down; this is the keyboard.
               onClick={(e) => e.detail === 0 && props.onNext()}
-              aria-label={hasNext ? 'Turn to the next note' : 'Start a new note'}
-              title={
-                hasNext ? 'Pull the corner for the next note' : 'Pull the corner for a new note'
-              }
+              aria-label="Peel this note off and stick it on the board"
+              title="Pull the corner to peel the note off, then stick it anywhere"
             />
           )}
         </div>

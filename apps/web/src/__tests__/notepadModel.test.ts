@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { addPage, emptyPad, goTo, nextPage, updatePage } from '../notes/notepadModel';
+import {
+  addPage,
+  binPage,
+  emptyPad,
+  goTo,
+  moveStuck,
+  nextPage,
+  peelPage,
+  restorePage,
+  unpeelPage,
+  updatePage,
+} from '../notes/notepadModel';
 
 describe('nextPage', () => {
   it('turns to the next note when there is one', () => {
@@ -20,5 +31,48 @@ describe('nextPage', () => {
 
   it('has nothing to turn to on an empty pad', () => {
     expect(nextPage(emptyPad())).toBeNull();
+  });
+});
+
+describe('peeling notes onto the board', () => {
+  const spot = { x: 100, y: 50, rot: 1 };
+
+  it('moves the top note onto the board, and a fresh one waits on the pad', () => {
+    let s = addPage(emptyPad());
+    const id = s.pages[0]!.id;
+    s = updatePage(s, id, { text: 'call Riya', color: 'pink' });
+    const p = peelPage(s, id, spot);
+    expect(p.stuck).toEqual([{ id, text: 'call Riya', color: 'pink', ...spot }]);
+    expect(p.pages).toHaveLength(1);
+    expect(p.pages[0]!.text).toBe('');
+    expect(p.pages[0]!.color).toBe('pink');
+  });
+
+  it('puts it back on top when undone, dropping the blank it brought up', () => {
+    let s = addPage(emptyPad());
+    const id = s.pages[0]!.id;
+    s = updatePage(s, id, { text: 'milk' });
+    const back = unpeelPage(peelPage(s, id, spot), id);
+    expect(back.stuck).toEqual([]);
+    expect(back.pages.map((p) => p.text)).toEqual(['milk']);
+  });
+
+  it('throws a stuck note away and brings it back to the same spot', () => {
+    let s = addPage(emptyPad());
+    const id = s.pages[0]!.id;
+    s = peelPage(s, id, spot);
+    const binned = binPage(s, id);
+    expect(binned.stuck).toEqual([]);
+    expect(binned.bin.at(-1)?.at).toEqual(spot);
+    const back = restorePage(binned);
+    expect(back.stuck[0]).toMatchObject({ id, ...spot });
+    expect(back.pages).toHaveLength(1);
+  });
+
+  it('moves a stuck note', () => {
+    let s = addPage(emptyPad());
+    const id = s.pages[0]!.id;
+    s = moveStuck(peelPage(s, id, spot), id, { x: 7 });
+    expect(s.stuck[0]).toMatchObject({ x: 7, y: 50 });
   });
 });
