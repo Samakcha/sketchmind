@@ -97,7 +97,9 @@ export function drawMindMap(
         strokeColor: branchPen(child.branch),
         strokeWidth: child.level === 1 ? 2 : 1,
         start: { id: parent.id },
-        end: { id: child.id },
+        // Binding a line to plain text moves the text onto the line's end, so
+        // details (text without a box) are left unbound.
+        ...(child.level === 3 ? {} : { end: { id: child.id } }),
       } as SkeletonEl);
     }
   }
