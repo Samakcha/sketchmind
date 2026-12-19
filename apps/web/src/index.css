@@ -1980,6 +1980,8 @@ html.sm-grabbing * {
 .sm-ghost {
   overflow: hidden;
   border-radius: 0;
+  /* The note's own cut corner would fight the crumple outline. */
+  clip-path: none;
   will-change: transform, clip-path;
 }
 .sm-creases {
@@ -1987,14 +1989,10 @@ html.sm-grabbing * {
   inset: 0;
   opacity: 0;
   pointer-events: none;
+  /* Soft light and shadow as the paper bunches up: no drawn lines. */
   background:
-    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.55), transparent 42%),
-    radial-gradient(circle at 70% 76%, rgb(0 0 0 / 0.32), transparent 58%),
-    linear-gradient(118deg, transparent 38%, rgb(0 0 0 / 0.2) 39.5%, transparent 42%),
-    linear-gradient(32deg, transparent 54%, rgb(0 0 0 / 0.18) 55.5%, transparent 58%),
-    linear-gradient(162deg, transparent 22%, rgb(255 255 255 / 0.45) 24%, transparent 27%),
-    linear-gradient(78deg, transparent 63%, rgb(0 0 0 / 0.16) 64.5%, transparent 67%),
-    linear-gradient(-20deg, transparent 30%, rgb(255 255 255 / 0.3) 31.5%, transparent 34%);
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.45), transparent 45%),
+    radial-gradient(circle at 70% 76%, rgb(0 0 0 / 0.22), transparent 60%);
 }
 
 .sm-bin {

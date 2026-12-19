@@ -72,6 +72,10 @@ function ghostOf(page: HTMLElement) {
   // Text areas don't copy what's typed in them.
   const src = page.querySelectorAll('textarea');
   ghost.querySelectorAll('textarea').forEach((t, i) => (t.value = src[i]?.value ?? ''));
+  // Only the paper and what's written on it: no curled corner, pager or buttons.
+  ghost
+    .querySelectorAll('.sm-sticky-curl, .sm-sticky-pager, .sm-stuck-bin, .sm-stuck-size')
+    .forEach((el) => el.remove());
   ghost.classList.add('sm-ghost');
   ghost.setAttribute('aria-hidden', 'true');
   Object.assign(ghost.style, {

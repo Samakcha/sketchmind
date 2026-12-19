@@ -2,9 +2,8 @@ import { forwardRef } from 'react';
 import { motion } from 'motion/react';
 import { EASE } from '../ui/motion';
 
-/** A crumpled paper ball (centred on 0,0) and a few creases across it. */
+/** A crumpled paper ball, centred on 0,0. */
 const BALL = 'M-9 -2 L-7 -7 L-2 -9.5 L3 -8 L8 -6 L9.5 -1 L8 4 L4 8.5 L-1 9 L-6 7.5 L-9.5 3 Z';
-const CREASES = 'M-6 -4 L-1 -1 L3 -6 M-1 -1 L1 4 L6 2 M-7 4 L-2 3';
 /** Where the balls sit in the can (in order as it fills): x, y and a turn. */
 const BALLS = [
   { x: 30, y: 15, r: 0 },
@@ -75,14 +74,18 @@ export const Bin = forwardRef<
               <stop offset="0" stopColor="#0b0b0c" />
               <stop offset="1" stopColor="#26272b" />
             </radialGradient>
+            <radialGradient id="sm-ball" cx="0.35" cy="0.3" r="0.8">
+              <stop offset="0" stopColor="#fffdf6" />
+              <stop offset="0.6" stopColor="#ece6d8" />
+              <stop offset="1" stopColor="#cfc7b5" />
+            </radialGradient>
           </defs>
           {/* The open top: the inside of the can, seen over the rim. */}
           <ellipse cx="42" cy="18" rx="36" ry="8" fill="url(#sm-can-inside)" />
           {/* Crumpled notes inside, peeking over the rim; more as it fills. */}
           {BALLS.slice(0, Math.min(count, BALLS.length)).map((b, i) => (
             <g key={i} transform={`translate(${b.x} ${b.y}) rotate(${b.r})`}>
-              <path d={BALL} fill="#f4f1ea" stroke="#b9b3a6" strokeWidth="0.8" />
-              <path d={CREASES} fill="none" stroke="#b9b3a6" strokeWidth="0.7" />
+              <path d={BALL} fill="url(#sm-ball)" />
             </g>
           ))}
           {/* The wall: solid, tapering to the base, lit from the left. */}
