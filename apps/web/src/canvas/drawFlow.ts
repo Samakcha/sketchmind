@@ -39,11 +39,14 @@ export async function drawFlow(
     const pen = id && Object.hasOwn(colors, id) ? PENS[colors[id]!] : undefined;
     return pen ? keepOnTheme(pen.hex, theme) : ink;
   };
-  // Colour before converting: the skeleton still has the chart's box ids, and
-  // each box's label gets the same pen as its box.
+  // The board's dark pen (black on blue, blue on black) is hard to read as
+  // small text, so those boxes keep white labels; orange labels stay orange.
+  const dark = THEMES[theme].pens.find((p) => p.id === 'black' || p.id === 'blue')!.hex;
+  // Colour before converting: the skeleton still has the chart's box ids.
   const coloured = skeleton.map((el) => {
     const stroke = el.type === 'arrow' ? ink : penOf(el.id);
-    const label = 'label' in el && el.label ? { label: { ...el.label, strokeColor: stroke } } : {};
+    const text = stroke === dark ? ink : stroke;
+    const label = 'label' in el && el.label ? { label: { ...el.label, strokeColor: text } } : {};
     return { ...el, ...label, strokeColor: stroke } as typeof el;
   });
   const flow = convertToExcalidrawElements(coloured, { regenerateIds: true }).map((el) => ({
