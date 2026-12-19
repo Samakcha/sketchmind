@@ -29,6 +29,8 @@ interface Props {
   onOpenSettings: () => void;
   /** Open "Start from an idea". */
   onIdea: () => void;
+  /** Open "Mind map from a topic". */
+  onMindMap: () => void;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   chat: {
@@ -127,6 +129,24 @@ export function AIPanel(props: Props) {
     ? { initial: { y: '100%' }, animate: { y: 0 }, exit: { y: '100%' } }
     : { initial: { width: 0 }, animate: { width: PANEL_WIDTH }, exit: { width: 0 } };
 
+  // Ways to start from nothing: shown on an empty board too.
+  const startActions = (
+    <>
+      <button type="button" className="sm-action" disabled={busy} onClick={props.onIdea}>
+        <span className="font-medium">Start from an idea</span>
+        <span className="text-[12px] text-slate-500 dark:text-slate-400">
+          Describe it, get next steps and a flowchart
+        </span>
+      </button>
+      <button type="button" className="sm-action" disabled={busy} onClick={props.onMindMap}>
+        <span className="font-medium">Mind map from a topic</span>
+        <span className="text-[12px] text-slate-500 dark:text-slate-400">
+          Name a topic, get it broken into parts
+        </span>
+      </button>
+    </>
+  );
+
   return (
     <AnimatePresence initial={false}>
       {open && (
@@ -208,7 +228,10 @@ export function AIPanel(props: Props) {
             ) : (
               <div className="flex-1 overflow-y-auto px-4 py-3">
                 {!selection.boardHasContent ? (
-                  <EmptyState />
+                  <>
+                    <EmptyState />
+                    <div className="mt-5 grid gap-2">{startActions}</div>
+                  </>
                 ) : (
                   <>
                     <div className="mb-3 flex items-center gap-2 text-[13px]">
@@ -241,17 +264,7 @@ export function AIPanel(props: Props) {
                           </span>
                         </button>
                       ))}
-                      <button
-                        type="button"
-                        className="sm-action"
-                        disabled={busy}
-                        onClick={props.onIdea}
-                      >
-                        <span className="font-medium">Start from an idea</span>
-                        <span className="text-[12px] text-slate-500 dark:text-slate-400">
-                          Describe it, get next steps and a flowchart
-                        </span>
-                      </button>
+                      {startActions}
                     </div>
 
                     {run && (

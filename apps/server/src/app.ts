@@ -6,6 +6,7 @@ import {
   AIRequestSchema,
   ChatRequestSchema,
   IdeaRequestSchema,
+  minIdeaLength,
   cheapGapChecks,
   graphToText,
   type AIErrorCode,
@@ -23,7 +24,7 @@ import { InvalidOutputError, runFindGaps } from './findGaps';
 import { RateLimiter } from './middleware/rateLimit';
 import { PROMPTS } from './prompts';
 import { chatSystem, trimHistory } from './prompts/chat';
-import { ideaPlanSystem, ideaQuestionsSystem, ideaUser } from './prompts/idea';
+import { ideaMindMapSystem, ideaPlanSystem, ideaQuestionsSystem, ideaUser } from './prompts/idea';
 import {
   AllProvidersFailedError,
   AllRateLimitedError,
@@ -328,13 +329,23 @@ export function createApp({
         400,
       );
     }
-    const { step, mode, memories } = parsed.data;
+    const { step, kind, mode, memories } = parsed.data;
+    if (parsed.data.idea.length < minIdeaLength(kind)) {
+      return c.json(
+        errorBody('bad_request', 'Describe your idea in a sentence or two first.'),
+        400,
+      );
+    }
     const blocked = guardCall(c);
     if (blocked) return blocked;
 
     const req = {
       system:
-        step === 'questions' ? ideaQuestionsSystem(mode, memories) : ideaPlanSystem(mode, memories),
+        kind === 'mindmap'
+          ? ideaMindMapSystem(mode, memories)
+          : step === 'questions'
+            ? ideaQuestionsSystem(mode, memories)
+            : ideaPlanSystem(mode, memories),
       messages: [{ role: 'user' as const, content: ideaUser(parsed.data) }],
       signal: c.req.raw.signal,
     };

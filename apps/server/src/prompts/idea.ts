@@ -1,4 +1,4 @@
-import type { IdeaRequest, PresetMode } from '@sketchmind/shared';
+import { MINDMAP_LIMITS, type IdeaRequest, type PresetMode } from '@sketchmind/shared';
 import { memorySection } from './chat';
 import { modeHint } from './shared';
 
@@ -37,6 +37,21 @@ Write exactly this, in Markdown:
    - Start with "flowchart TD". Node ids A, B, C... Labels of at most 6 words, in square brackets; decisions in curly braces with labelled yes/no arrows, e.g. C{Users want it?} -->|Yes| D[Build MVP].
    - At most 12 nodes. One start node and at least one end node. No styling, classDef, subgraph, quotes or parentheses in labels.
 Use only what the user told you and general good practice; don't invent facts about them. No other sections.`;
+}
+
+/** A mind map of a topic, as JSON the app draws. */
+export function ideaMindMapSystem(mode: PresetMode, memories?: string[]) {
+  return `You are the mind map assistant inside Sketchmind, a whiteboard app. The user gives a topic, or something they're working on, and wants it broken into parts on their board.${modeHint(mode)}${memorySection(memories)}
+
+Task: a mind map of the topic.
+- center: the topic in 1 to 4 words.
+- 3 to ${MINDMAP_LIMITS.maxBranches - 2} branches: the main parts, each a short label (1 to 4 words).
+- Under each branch, 2 to 5 topics (short labels), and under a topic up to 3 details only where a fact or example really helps (a few words each).
+- At most ${MINDMAP_LIMITS.maxNodes - 20} labels in all. Labels of at most ${MINDMAP_LIMITS.maxLabel} characters, no full sentences, no numbering.
+- Style: give 3 or 4 branches a fill, each a different one of "yellow", "green", "blue", "pink", so the map is easy to scan. Use "hatch" with "color": "orange" for at most one branch that matters most or is the hardest part. Leave out color and fill otherwise.
+- Be accurate; for study topics, use the terms a textbook would.
+Reply with JSON only, no other text:
+{"title": "...", "summary": "one sentence", "center": "...", "branches": [{"label": "...", "fill": "yellow", "topics": [{"label": "...", "details": ["..."]}]}]}`;
 }
 
 export const ideaUser = (req: Pick<IdeaRequest, 'idea' | 'answers'>) => ideaBlock(req);

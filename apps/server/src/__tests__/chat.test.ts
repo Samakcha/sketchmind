@@ -214,4 +214,19 @@ describe('POST /api/idea', () => {
     });
     expect(res.status).toBe(400);
   });
+
+  it('makes a mind map of a one-word topic', async () => {
+    const { provider } = setup([{ reply: '{"center":"Volcanoes"}' }]);
+    const app = createApp({ config: loadConfig({}), providers: [provider], log: () => {} });
+    const res = await app.request('/api/idea', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ step: 'plan', kind: 'mindmap', idea: 'Volcanoes' }),
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(provider.calls[0]!.system).toContain('mind map');
+    expect(provider.calls[0]!.system).toContain('"branches"');
+    expect(provider.calls[0]!.messages[0]!.content).toContain('Volcanoes');
+  });
 });

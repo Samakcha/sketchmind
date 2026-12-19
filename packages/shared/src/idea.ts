@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { PRESET_MODES } from './schemas';
 import { MEMORY_LIMITS } from './memory';
+import {
+  MINDMAP_LIMITS,
+  SHARED_FILLS,
+  SHARED_LIMITS,
+  SHARED_PENS,
+  SharedMindMapSchema,
+  type SharedMindMap,
+} from './shared';
 
 /**
  * Idea → flow: the user describes an idea; the AI asks a few questions if it
@@ -11,7 +19,9 @@ export const IDEA_LIMITS = { maxIdea: 4000, maxAnswer: 600, maxQuestions: 3 } as
 
 export const IdeaRequestSchema = z.object({
   step: z.enum(['questions', 'plan']),
-  idea: z.string().trim().min(10).max(IDEA_LIMITS.maxIdea),
+  /** A flowchart of next steps, or a mind map of a topic (a topic can be one word). */
+  kind: z.enum(['flow', 'mindmap']).default('flow'),
+  idea: z.string().trim().min(2).max(IDEA_LIMITS.maxIdea),
   mode: z.enum(PRESET_MODES).default('general'),
   answers: z
     .array(
@@ -28,6 +38,8 @@ export const IdeaRequestSchema = z.object({
     .optional(),
 });
 export type IdeaRequest = z.input<typeof IdeaRequestSchema>;
+/** Shortest idea for a flowchart; a mind map's topic can be a single word. */
+export const minIdeaLength = (kind: 'flow' | 'mindmap' = 'flow') => (kind === 'flow' ? 10 : 2);
 
 /** The questions step's answer: {"questions": [...]}, tolerating code fences and chatter. */
 export function parseQuestions(raw: string): string[] {
@@ -64,4 +76,92 @@ export function splitPlan(raw: string): { text: string; mermaid: string | null }
     };
   }
   return { text: raw.trim(), mermaid: null };
+}
+
+/**
+ * The AI's mind map (JSON), tidied to fit: labels cut to length, lists cut to
+ * their limits, unknown colours and fills dropped, and details trimmed until
+ * the whole map fits. Returns null when there's no usable map in it.
+ */
+export function parseMindMap(raw: string): SharedMindMap | null {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  let j: Record<string, unknown>;
+  try {
+    j = JSON.parse(raw.slice(start, end + 1)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const str = (v: unknown, max: number) =>
+    typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null;
+  const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
+  const pick = <T extends string>(v: unknown, from: readonly T[]) =>
+    from.includes(v as T) ? (v as T) : undefined;
+  const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+
+  const center = str(j.center, MINDMAP_LIMITS.maxCenter);
+  if (!center) return null;
+  const branches = list(j.branches)
+    .map((b) => {
+      const o = obj(b);
+      const label = str(o.label, MINDMAP_LIMITS.maxLabel);
+      if (!label) return null;
+      const topics = list(o.topics)
+        .map((t) => {
+          const to = obj(t);
+          const tl = str(typeof t === 'string' ? t : to.label, MINDMAP_LIMITS.maxLabel);
+          if (!tl) return null;
+          const details = list(to.details)
+            .map((d) => str(d, MINDMAP_LIMITS.maxLabel))
+            .filter((d): d is string => !!d)
+            .slice(0, MINDMAP_LIMITS.maxDetails);
+          return { label: tl, ...(details.length ? { details } : {}) };
+        })
+        .filter((t) => !!t)
+        .slice(0, MINDMAP_LIMITS.maxTopics);
+      const color = pick(o.color, SHARED_PENS);
+      const fill = pick(o.fill, SHARED_FILLS);
+      return {
+        label,
+        ...(color ? { color } : {}),
+        ...(fill ? { fill } : {}),
+        ...(topics.length ? { topics } : {}),
+      };
+    })
+    .filter((b) => !!b)
+    .slice(0, MINDMAP_LIMITS.maxBranches);
+  if (!branches.length) return null;
+
+  // Too many labels in all: drop the last details first, then the last topics.
+  const count = () =>
+    1 +
+    branches.reduce(
+      (n, b) => n + 1 + (b.topics ?? []).reduce((m, t) => m + 1 + (t.details?.length ?? 0), 0),
+      0,
+    );
+  const trim = (level: 'details' | 'topics') => {
+    for (let i = branches.length - 1; i >= 0 && count() > MINDMAP_LIMITS.maxNodes; i--) {
+      const b = branches[i]!;
+      if (level === 'topics') {
+        while (count() > MINDMAP_LIMITS.maxNodes && (b.topics?.length ?? 0) > 1) b.topics!.pop();
+      } else {
+        for (const t of [...(b.topics ?? [])].reverse()) {
+          while (count() > MINDMAP_LIMITS.maxNodes && t.details?.length) t.details.pop();
+        }
+      }
+    }
+  };
+  trim('details');
+  trim('topics');
+
+  const title = str(j.title, SHARED_LIMITS.maxTitle) ?? center;
+  const summary = str(j.summary, SHARED_LIMITS.maxSummary);
+  const parsed = SharedMindMapSchema.safeParse({
+    title,
+    ...(summary ? { summary } : {}),
+    center,
+    branches,
+  });
+  return parsed.success ? parsed.data : null;
 }

@@ -31,6 +31,7 @@ import {
   parseBrief,
   sharedBoardText,
   splitPlan,
+  mindMapToMarkdown,
   type AIAction,
   type SharedBoard,
 } from '@sketchmind/shared';
@@ -770,7 +771,7 @@ export function BoardView({
   }, [api]);
 
   const [clearOpen, setClearOpen] = useState(false);
-  const [ideaOpen, setIdeaOpen] = useState(false);
+  const [ideaOpen, setIdeaOpen] = useState<false | 'flow' | 'mindmap'>(false);
 
   // Idea → flow: draw the plan's flowchart on the board (or the steps as a note
   // if there's no usable chart), and put the next steps in the chat.
@@ -803,6 +804,23 @@ export function BoardView({
   const onIdeaPlan = useCallback(
     (p: IdeaPlan) => {
       setIdeaOpen(false);
+      const map = p.map;
+      if (map) {
+        void applyPlan(
+          {
+            text: mindMapToMarkdown(map),
+            title: map.title,
+            draw: (a, theme, title) => drawMindMap(a, map, title, theme),
+          },
+          {
+            question: `Mind map: ${p.idea}`,
+            scopeLabel: 'Mind map',
+            provider: p.provider,
+            model: p.model,
+          },
+        );
+        return;
+      }
       const { text, mermaid } = splitPlan(p.text);
       void applyPlan(
         {
@@ -875,7 +893,13 @@ export function BoardView({
       label: 'Start from an idea…',
       hint: 'Next steps and a flowchart, drawn for you',
       icon: 'idea',
-      onSelect: () => setIdeaOpen(true),
+      onSelect: () => setIdeaOpen('flow'),
+    },
+    {
+      label: 'Mind map from a topic…',
+      hint: 'A topic broken into parts, drawn for you',
+      icon: 'idea',
+      onSelect: () => setIdeaOpen('mindmap'),
     },
     {
       label: 'Settings',
@@ -1151,7 +1175,8 @@ export function BoardView({
           onFocus={focus}
           onInsert={insert}
           onOpenSettings={() => setSettingsOpen(true)}
-          onIdea={() => setIdeaOpen(true)}
+          onIdea={() => setIdeaOpen('flow')}
+          onMindMap={() => setIdeaOpen('mindmap')}
           tab={prefs.panelTab}
           onTab={(panelTab) => setPrefs({ panelTab })}
           chat={chat}
@@ -1190,6 +1215,7 @@ export function BoardView({
         {ideaOpen && (
           <IdeaDialog
             key="idea"
+            kind={ideaOpen}
             mode={prefs.mode}
             boardId={board.id}
             onPlan={onIdeaPlan}

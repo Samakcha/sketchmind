@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { IDEA_LIMITS, parseQuestions, type PresetMode } from '@sketchmind/shared';
+import {
+  IDEA_LIMITS,
+  minIdeaLength,
+  parseMindMap,
+  parseQuestions,
+  type PresetMode,
+  type SharedMindMap,
+} from '@sketchmind/shared';
 import { getPrefs } from '../prefs';
 import { memoryStore } from '../memory/store';
 import { ModalBackdrop, ModalPanel } from '../ui/motion';
@@ -9,6 +16,8 @@ import { Thinking } from './Thinking';
 export interface IdeaPlan {
   idea: string;
   text: string;
+  /** Set for a mind map: the map to draw (text is then unused). */
+  map?: SharedMindMap;
   provider?: string;
   model?: string;
 }
@@ -21,21 +30,41 @@ type Step =
 
 const ASKING = ['Reading your idea…', 'Working out what to ask…'];
 const PLANNING = ['Thinking it through…', 'Laying out the steps…', 'Drawing the flow…'];
+const MAPPING = ['Thinking about the topic…', 'Finding the main parts…', 'Drawing the map…'];
+
+const COPY = {
+  flow: {
+    title: 'Start from an idea',
+    intro:
+      'Describe what you want to build or do. The AI may ask a couple of questions, then draws the next steps on your board as a flowchart you can edit.',
+    placeholder: 'e.g. A small app where students in my hostel can swap textbooks',
+    submit: 'Next',
+  },
+  mindmap: {
+    title: 'Mind map from a topic',
+    intro:
+      'Name a topic, or describe what you are working on. The AI breaks it into parts and draws a mind map on your board that you can edit.',
+    placeholder: 'e.g. Photosynthesis, or: planning my college fest',
+    submit: 'Draw my mind map',
+  },
+} as const;
 
 const errorText = (e: unknown) =>
   e instanceof AIRequestError ? e.message : 'Something went wrong. Please try again.';
 
 /**
- * "Start from an idea": the user describes an idea, answers up to three
+ * "Start from an idea" (or, with kind "mindmap", "Mind map from a topic": the user describes an idea, answers up to three
  * questions from the AI (or skips them), and gets back next steps and a
  * flowchart. `onPlan` receives the AI's whole answer.
  */
 export function IdeaDialog({
+  kind = 'flow',
   mode,
   boardId,
   onPlan,
   onClose,
 }: {
+  kind?: 'flow' | 'mindmap';
   mode: PresetMode;
   boardId: string;
   onPlan: (plan: IdeaPlan) => void;
@@ -93,7 +122,30 @@ export function IdeaDialog({
     }
   };
 
+  const mindMap = async () => {
+    setError(null);
+    setStep({ kind: 'planning' });
+    try {
+      const r = await askIdea(
+        { step: 'plan', kind: 'mindmap', idea: idea.trim(), mode, memories: await memories() },
+        fresh(),
+      );
+      const map = parseMindMap(r.text);
+      if (!map) throw new Error('unusable');
+      onPlan({ idea: idea.trim(), ...r, map });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+      setError(
+        e instanceof AIRequestError
+          ? e.message
+          : "The AI's answer couldn't be drawn as a mind map. Please try again.",
+      );
+      setStep({ kind: 'idea' });
+    }
+  };
+
   const next = async () => {
+    if (kind === 'mindmap') return mindMap();
     setError(null);
     setStep({ kind: 'asking' });
     let questions: string[];
@@ -113,7 +165,8 @@ export function IdeaDialog({
     setStep({ kind: 'questions', questions });
   };
 
-  const tooShort = idea.trim().length < 10;
+  const tooShort = idea.trim().length < minIdeaLength(kind);
+  const copy = COPY[kind];
   const working = step.kind === 'asking' || step.kind === 'planning';
 
   return (
@@ -126,7 +179,7 @@ export function IdeaDialog({
       >
         <div className="mb-3 flex items-center justify-between">
           <h2 id="idea-title" className="text-[17px] font-semibold">
-            Start from an idea
+            {copy.title}
           </h2>
           <button type="button" className="sm-icon-btn" onClick={onClose} aria-label="Close">
             ✕
@@ -140,17 +193,14 @@ export function IdeaDialog({
               if (!tooShort) void next();
             }}
           >
-            <p className="mb-3 text-[13px] opacity-75">
-              Describe what you want to build or do. The AI may ask a couple of questions, then
-              draws the next steps on your board as a flowchart you can edit.
-            </p>
+            <p className="mb-3 text-[13px] opacity-75">{copy.intro}</p>
             <textarea
               className="sm-input sm-idea-text"
               autoFocus
-              rows={5}
+              rows={kind === 'mindmap' ? 3 : 5}
               maxLength={IDEA_LIMITS.maxIdea}
               value={idea}
-              placeholder="e.g. A small app where students in my hostel can swap textbooks"
+              placeholder={copy.placeholder}
               onChange={(e) => setIdea(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !tooShort) void next();
@@ -162,7 +212,7 @@ export function IdeaDialog({
                 Cancel
               </button>
               <button type="submit" className="sm-btn-primary" disabled={tooShort}>
-                Next
+                {copy.submit}
               </button>
             </div>
           </form>
@@ -212,7 +262,9 @@ export function IdeaDialog({
 
         {working && (
           <div className="py-4">
-            <Thinking phrases={step.kind === 'asking' ? ASKING : PLANNING} />
+            <Thinking
+              phrases={step.kind === 'asking' ? ASKING : kind === 'mindmap' ? MAPPING : PLANNING}
+            />
             <div className="mt-4 flex justify-end">
               <button
                 type="button"
