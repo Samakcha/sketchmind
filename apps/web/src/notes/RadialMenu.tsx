@@ -84,9 +84,10 @@ export function RadialMenu({
       const c = rel(e);
       if (c && !disabled?.[c]) onPick(c);
     };
+    // A press outside closes it; so does the middle button anywhere (its
+    // release opens a fresh one, which morphs out again).
     const down = (e: PointerEvent) => {
-      const c = rel(e);
-      if (!c) onClose();
+      if (e.button === 1 || !rel(e)) onClose();
     };
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('pointermove', move, true);
@@ -106,7 +107,7 @@ export function RadialMenu({
     <motion.div
       className="sm-radial"
       style={{ left: x, top: y }}
-      exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.15 } }}
+      exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.1 } }}
       role="menu"
       aria-label="Quick actions"
     >

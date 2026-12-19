@@ -103,10 +103,13 @@ export const NotesLayer = forwardRef<
     on: 'board' | 'note';
     /** A note stuck on the board (otherwise the pad's top note). */
     noteId?: string;
+    /** Which opening this is: each click opens (and animates) a fresh menu. */
+    n: number;
   } | null>(null);
   const [view, setView] = useState<BoardView>({ x: 0, y: 0, zoom: 1 });
   const [held, setHeld] = useState<Held | null>(null);
   const [landed, setLanded] = useState<string | null>(null);
+  const opened = useRef(0);
 
   const padRef = useRef(pad);
   padRef.current = pad;
@@ -627,7 +630,14 @@ export const NotesLayer = forwardRef<
       if (moved || performance.now() - s.t > CLICK_MS) return; // that was a pan
       const onNote = !!s.target.closest('[data-note-page]');
       const noteId = s.target.closest<HTMLElement>('[data-note-id]')?.dataset.noteId;
-      setRadial({ x: e.clientX, y: e.clientY, on: onNote ? 'note' : 'board', noteId });
+      // A new one every click (new key), so it always morphs out of the pointer afresh.
+      setRadial({
+        x: e.clientX,
+        y: e.clientY,
+        on: onNote ? 'note' : 'board',
+        noteId,
+        n: ++opened.current,
+      });
     };
     // No browser auto-scroll (Windows) or paste (Linux) on a middle click here.
     const noDefault = (e: MouseEvent) => {
@@ -771,7 +781,7 @@ export const NotesLayer = forwardRef<
       <AnimatePresence>
         {radial && (
           <RadialMenu
-            key="radial"
+            key={radial.n}
             x={radial.x}
             y={radial.y}
             labels={{
