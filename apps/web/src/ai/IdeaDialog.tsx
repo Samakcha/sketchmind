@@ -1,3 +1,4 @@
+import { LuX } from 'react-icons/lu';
 import { useEffect, useRef, useState } from 'react';
 import {
   IDEA_LIMITS,
@@ -182,7 +183,7 @@ export function IdeaDialog({
             {copy.title}
           </h2>
           <button type="button" className="sm-icon-btn" onClick={onClose} aria-label="Close">
-            ✕
+            <LuX size={16} aria-hidden />
           </button>
         </div>
 

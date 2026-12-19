@@ -317,6 +317,9 @@
   .sm-fab {
     position: absolute;
     z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 6px 12px;
     border-radius: 999px;
     border: 0;
@@ -657,6 +660,26 @@
     .sm-shimmer {
       animation: none;
     }
+  }
+
+  /* The AI's mark (a Lucide sparkle) in the accent colour; white on the gradient button. */
+  .sm-ai-mark {
+    color: var(--sm-accent);
+    flex-shrink: 0;
+  }
+  .sm-fab .sm-ai-mark {
+    color: #fff;
+  }
+  /* Icon above an empty state: a line icon in a soft accent circle. */
+  .sm-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 12px;
+    border-radius: 999px;
+    color: var(--sm-accent);
+    background: color-mix(in srgb, var(--sm-accent) 12%, transparent);
   }
 
   /* ── Buttons & inputs ────────────────────────────────── */

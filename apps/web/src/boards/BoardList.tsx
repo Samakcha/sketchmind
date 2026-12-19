@@ -1,3 +1,4 @@
+import { LuPencil, LuSettings, LuTrash2, LuX } from 'react-icons/lu';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -110,7 +111,7 @@ export function BoardsModal(props: ContentProps & { onClose: () => void }) {
             </h2>
           </div>
           <button type="button" className="sm-icon-btn" onClick={onClose} aria-label="Close">
-            ✕
+            <LuX size={16} aria-hidden />
           </button>
         </div>
         <BoardsContent {...props} />
@@ -141,7 +142,7 @@ export function BoardList({ onOpen, onNew }: { onOpen: (id: string) => void; onN
           aria-label="Settings"
           title="Settings"
         >
-          ⚙
+          <LuSettings size={17} aria-hidden />
         </button>
       </header>
       <main className="mx-auto max-w-5xl px-6 py-8">
@@ -251,7 +252,7 @@ function BoardCard({
               aria-label="Rename"
               onClick={() => setRenaming(true)}
             >
-              ✎
+              <LuPencil size={15} aria-hidden />
             </button>
             <button
               type="button"
@@ -260,7 +261,7 @@ function BoardCard({
               aria-label="Delete"
               onClick={() => setConfirming(true)}
             >
-              🗑
+              <LuTrash2 size={15} aria-hidden />
             </button>
           </div>
         )}

@@ -1,3 +1,4 @@
+import { LuX } from 'react-icons/lu';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 import { EASE } from '../ui/motion';
@@ -75,7 +76,7 @@ export function Checklist() {
                   aria-label="Close the checklist"
                   title="Close (Menu → Help brings it back)"
                 >
-                  ✕
+                  <LuX size={16} aria-hidden />
                 </button>
               </div>
               <ul>

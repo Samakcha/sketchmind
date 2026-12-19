@@ -1,3 +1,4 @@
+import { LuX } from 'react-icons/lu';
 import { useEffect } from 'react';
 import { PRESET_MODES, type PresetMode } from '@sketchmind/shared';
 import { APP_NAME } from '../config';
@@ -39,7 +40,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             Settings
           </h2>
           <button type="button" className="sm-icon-btn" onClick={onClose} aria-label="Close">
-            ✕
+            <LuX size={16} aria-hidden />
           </button>
         </div>
 

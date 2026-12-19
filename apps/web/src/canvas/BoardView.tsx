@@ -1,3 +1,4 @@
+import { LuSparkles } from 'react-icons/lu';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   useCallback,
@@ -1070,7 +1071,8 @@ export function BoardView({
             title="Toggle AI panel"
             data-tour="ai"
           >
-            ✨ AI
+            <LuSparkles size={15} className="sm-ai-mark" aria-hidden />
+            AI
           </button>
         </div>
       </header>
@@ -1156,7 +1158,8 @@ export function BoardView({
                 style={{ left: fab.x + 10, top: Math.max(8, fab.y - 40) }}
                 onClick={() => setPrefs({ panelOpen: true })}
               >
-                ✨ AI
+                <LuSparkles size={15} className="sm-ai-mark" aria-hidden />
+                AI
               </button>
             )}
           </div>

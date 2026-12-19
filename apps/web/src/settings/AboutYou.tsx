@@ -1,3 +1,4 @@
+import { LuX } from 'react-icons/lu';
 import { useState } from 'react';
 import { memoryStore, useMemories } from '../memory/store';
 import { setPrefs, usePrefs } from '../prefs';
@@ -62,7 +63,7 @@ export function AboutYou() {
                         title="Forget this"
                         onClick={() => void memoryStore.remove(m.id)}
                       >
-                        ✕
+                        <LuX size={16} aria-hidden />
                       </button>
                     </li>
                   ))}

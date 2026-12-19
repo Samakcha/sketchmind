@@ -1,3 +1,4 @@
+import { LuMessageSquareText } from 'react-icons/lu';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../ui/motion';
@@ -126,7 +127,9 @@ export function ChatView(props: Props) {
             transition={{ duration: 0.3, ease: EASE }}
             className="mt-6 text-center"
           >
-            <div className="mb-2 text-2xl">💬</div>
+            <div className="sm-empty-icon">
+              <LuMessageSquareText size={22} aria-hidden />
+            </div>
             <p className="text-[14px] font-medium">Ask anything about this board</p>
             <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
               Answers use what&apos;s drawn here and link back to the shapes they mention.

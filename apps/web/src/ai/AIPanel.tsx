@@ -1,3 +1,4 @@
+import { LuPencilLine, LuSparkles, LuX } from 'react-icons/lu';
 import { useEffect, useState } from 'react';
 import type { AIAction, Issue, PresetMode } from '@sketchmind/shared';
 import { AnimatePresence, motion } from 'motion/react';
@@ -168,7 +169,7 @@ export function AIPanel(props: Props) {
           <div className="sm-panel-inner">
             <header className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3 dark:border-white/10">
               <div className="flex items-center gap-2">
-                <span className="text-lg">✨</span>
+                <LuSparkles size={18} className="sm-ai-mark" aria-hidden />
                 <h2 className="text-[15px] font-semibold">AI</h2>
                 <button
                   type="button"
@@ -186,7 +187,7 @@ export function AIPanel(props: Props) {
                 aria-label="Close AI panel"
                 title="Close"
               >
-                ✕
+                <LuX size={16} aria-hidden />
               </button>
             </header>
 
@@ -302,7 +303,9 @@ export function AIPanel(props: Props) {
 function EmptyState() {
   return (
     <div className="mt-10 px-2 text-center text-[14px] text-slate-500 dark:text-slate-400">
-      <div className="mb-3 text-3xl">✏️</div>
+      <div className="sm-empty-icon">
+        <LuPencilLine size={22} aria-hidden />
+      </div>
       <p className="font-medium text-slate-700 dark:text-slate-200">
         Draw something, then select it and ask the AI.
       </p>
