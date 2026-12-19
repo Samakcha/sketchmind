@@ -12,9 +12,22 @@ export const SHARED_LIMITS = {
   maxSteps: 15,
   maxMermaid: 8000,
   maxNodes: 40,
-  /** Links stop working after this many days. */
+  /** Links stop working after this many days without being opened. */
   ttlDays: 90,
+  /** Opening a link restarts its clock, at most this often (each restart is a storage write). */
+  refreshDays: 7,
+  maxColors: 40,
 } as const;
+
+/** Board colours an assistant can pick. */
+export const SHARED_THEMES = ['blue', 'black'] as const;
+/**
+ * Pen colours for boxes. White is the default ink on both boards; black and
+ * blue are each other's counterpart (black on the blue board, blue on the
+ * black one), and orange is the accent on both.
+ */
+export const SHARED_PENS = ['white', 'black', 'blue', 'orange'] as const;
+export type SharedPen = (typeof SHARED_PENS)[number];
 
 /** 10 characters from a 31-letter alphabet (no 0/o, 1/l/i): about 50 bits, unguessable. */
 const ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -74,6 +87,14 @@ export const SharedFlowSchema = z.object({
       const problem = mermaidProblem(s);
       if (problem) ctx.addIssue({ code: 'custom', message: problem });
     }),
+  theme: z.enum(SHARED_THEMES).optional(),
+  /** Box id in the chart (A, B, ...) → pen colour. Boxes not listed use white. */
+  colors: z
+    .record(z.string().regex(/^[A-Za-z]\w{0,30}$/), z.enum(SHARED_PENS))
+    .refine((r) => Object.keys(r).length <= SHARED_LIMITS.maxColors, {
+      message: `Colour at most ${SHARED_LIMITS.maxColors} boxes.`,
+    })
+    .optional(),
 });
 export type SharedFlowInput = z.input<typeof SharedFlowSchema>;
 export type SharedFlow = z.output<typeof SharedFlowSchema>;
@@ -82,6 +103,8 @@ export type SharedFlow = z.output<typeof SharedFlowSchema>;
 export interface SharedBoard extends SharedFlow {
   id: string;
   createdAt: number;
+  /** Last time opening the link restarted its clock. */
+  refreshedAt?: number;
 }
 
 /** The title and steps as Markdown, the same shape as Idea → flow's plan text. */

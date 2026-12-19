@@ -6,18 +6,21 @@ import {
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { ExcalidrawAPI } from './canvasOps';
 import { findFreeSpot } from './freeSpot';
-import { THEMES, type BoardTheme } from '../theme/blueprint';
+import { keepOnTheme, PENS, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
 
 /**
  * Draw a Mermaid flowchart on the board as ordinary, editable shapes, in the
  * board's pen colour, with the plan's title above it, in an empty spot next to
- * what's already there. Returns false if the chart couldn't be read.
+ * what's already there. `colors` gives some boxes (by chart id) another pen;
+ * a pen that doesn't belong on this board is swapped for its counterpart.
+ * Returns false if the chart couldn't be read.
  */
 export async function drawFlow(
   api: ExcalidrawAPI,
   mermaid: string,
   title: string,
   theme: BoardTheme,
+  colors: Record<string, PenColor['id']> = {},
 ): Promise<boolean> {
   // Loaded on first use: the converter is large.
   const { parseMermaidToExcalidraw } = await import('@excalidraw/mermaid-to-excalidraw');
@@ -32,9 +35,19 @@ export async function drawFlow(
   if (!skeleton?.length) return false;
 
   const ink = THEMES[theme].defaultPen.hex;
-  const flow = convertToExcalidrawElements(skeleton, { regenerateIds: true }).map((el) => ({
+  const penOf = (id: string | undefined) => {
+    const pen = id && Object.hasOwn(colors, id) ? PENS[colors[id]!] : undefined;
+    return pen ? keepOnTheme(pen.hex, theme) : ink;
+  };
+  // Colour before converting: the skeleton still has the chart's box ids, and
+  // each box's label gets the same pen as its box.
+  const coloured = skeleton.map((el) => {
+    const stroke = el.type === 'arrow' ? ink : penOf(el.id);
+    const label = 'label' in el && el.label ? { label: { ...el.label, strokeColor: stroke } } : {};
+    return { ...el, ...label, strokeColor: stroke } as typeof el;
+  });
+  const flow = convertToExcalidrawElements(coloured, { regenerateIds: true }).map((el) => ({
     ...el,
-    strokeColor: ink,
     backgroundColor: 'transparent',
     roughness: 1,
   })) as ExcalidrawElement[];

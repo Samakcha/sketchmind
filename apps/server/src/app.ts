@@ -13,6 +13,7 @@ import {
   type AIStreamEvents,
   type BoardGraph,
   SHARE_ID_RE,
+  SHARED_LIMITS,
 } from '@sketchmind/shared';
 import { memoryBoardStore, type BoardStore } from './boards';
 import { createSketchmindMcp } from './mcp';
@@ -362,6 +363,13 @@ export function createApp({
     const board = SHARE_ID_RE.test(id) ? await boards.get(id).catch(() => null) : null;
     if (!board)
       return c.json(errorBody('not_found', 'This board link has expired or does not exist.'), 404);
+    // Opening a link restarts its clock, so boards people use never expire.
+    const now = Date.now();
+    if (now - (board.refreshedAt ?? board.createdAt) > SHARED_LIMITS.refreshDays * 86_400_000) {
+      await boards
+        .put({ ...board, refreshedAt: now }, SHARED_LIMITS.ttlDays * 86_400)
+        .catch((e: Error) => log(`[boards] refresh failed: ${e.message}`));
+    }
     c.header('cache-control', 'private, max-age=300');
     return c.json(board);
   });

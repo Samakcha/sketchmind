@@ -162,6 +162,32 @@ describe('MCP endpoint', () => {
 });
 
 describe('GET /api/boards/:id', () => {
+  it('restarts the clock when a link is opened, at most once a week', async () => {
+    let now = 1_000_000;
+    const boards = memoryBoardStore(() => now);
+    const app = createApp({ config: loadConfig({}), providers: [], log: () => {}, boards });
+    const board = { ...args, id: 'abcdefghjk', createdAt: now };
+    await boards.put(board, 90 * 86_400);
+
+    now += 89 * 86_400_000; // a day before it would expire
+    expect((await app.request('/api/boards/abcdefghjk')).status).toBe(200);
+    now += 60 * 86_400_000; // 149 days after creation, 60 after the last open
+    expect((await app.request('/api/boards/abcdefghjk')).status).toBe(200);
+
+    now += 91 * 86_400_000; // unopened for 91 days
+    expect((await app.request('/api/boards/abcdefghjk')).status).toBe(404);
+  });
+
+  it('passes the style through', async () => {
+    const { app } = setup();
+    const r = await legacy(app, 'tools/call', {
+      name: 'create_flow_board',
+      arguments: { ...args, theme: 'black', colors: { B: 'orange' } },
+    });
+    const res = await app.request(`/api/boards/${r.body.result.structuredContent.id}`);
+    expect(await res.json()).toMatchObject({ theme: 'black', colors: { B: 'orange' } });
+  });
+
   it('404s for unknown or malformed ids', async () => {
     const { app } = setup();
     expect((await app.request('/api/boards/abcdefghjk')).status).toBe(404);

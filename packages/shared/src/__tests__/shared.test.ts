@@ -58,6 +58,25 @@ describe('SharedFlowSchema', () => {
   });
 });
 
+describe('board style', () => {
+  it('accepts a board colour and pen colours per box', () => {
+    const r = SharedFlowSchema.parse({
+      title: 'x',
+      steps: ['a'],
+      mermaid: chart,
+      theme: 'black',
+      colors: { B: 'orange', C: 'blue' },
+    });
+    expect(r.theme).toBe('black');
+    expect(r.colors).toEqual({ B: 'orange', C: 'blue' });
+  });
+  it('refuses colours outside the pens', () => {
+    const base = { title: 'x', steps: ['a'], mermaid: chart };
+    expect(SharedFlowSchema.safeParse({ ...base, colors: { A: '#ff00ff' } }).success).toBe(false);
+    expect(SharedFlowSchema.safeParse({ ...base, theme: 'pink' }).success).toBe(false);
+  });
+});
+
 describe('sharedToMarkdown', () => {
   it('writes the title, summary and numbered steps', () => {
     expect(

@@ -34,6 +34,7 @@ import { useAI, type AIRun } from '../ai/useAI';
 import { useChat } from '../ai/useChat';
 import { IdeaDialog, type IdeaPlan } from '../ai/IdeaDialog';
 import { drawFlow } from './drawFlow';
+import type { SharedFlowToDraw } from '../app/sharedLink';
 import { BoardsModal } from '../boards/BoardList';
 import {
   createBoard,
@@ -86,7 +87,7 @@ interface Props {
   /** Start a fresh, empty board. */
   onNewBoard: () => void;
   /** A plan to draw as soon as the board opens (a shared /b/<id> link). */
-  initialFlow?: { title: string; text: string; mermaid: string };
+  initialFlow?: SharedFlowToDraw;
 }
 
 /** Selection rectangle in wrapper pixels, for placing the floating AI button. */
@@ -769,13 +770,18 @@ export function BoardView({
   // if there's no usable chart), and put the next steps in the chat.
   const applyPlan = useCallback(
     async (
-      plan: { text: string; mermaid: string | null; title?: string },
+      plan: {
+        text: string;
+        mermaid: string | null;
+        title?: string;
+        colors?: SharedFlowToDraw['colors'];
+      },
       chatTurn: { question: string; scopeLabel: string; provider?: string; model?: string },
     ) => {
       if (!api) return;
       const title = plan.title ?? /^#\s+(.+)$/m.exec(plan.text)?.[1]?.trim() ?? 'Your idea';
       const drawn = plan.mermaid
-        ? await drawFlow(api, plan.mermaid, title, themeRef.current).catch(() => false)
+        ? await drawFlow(api, plan.mermaid, title, themeRef.current, plan.colors).catch(() => false)
         : false;
       if (!drawn) insertNote(api, plan.text, themeRef.current);
       setPrefs({ panelOpen: true, panelTab: 'chat' });
