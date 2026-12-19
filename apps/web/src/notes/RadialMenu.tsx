@@ -1,0 +1,134 @@
+import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
+import { LuMousePointer2, LuRedo2, LuStickyNote, LuTrash2, LuUndo2 } from 'react-icons/lu';
+import type { IconType } from 'react-icons';
+
+export type RadialChoice = 'note' | 'redo' | 'bin' | 'undo';
+
+const OUTER = 84;
+const INNER = 32;
+const GAP = 4; // degrees between segments
+
+/** Top Note, right Redo, bottom Bin, left Undo: a compass. Angles in degrees, 0 = up, clockwise. */
+const SEGMENTS: { id: RadialChoice; at: number; icon: IconType }[] = [
+  { id: 'note', at: 0, icon: LuStickyNote },
+  { id: 'redo', at: 90, icon: LuRedo2 },
+  { id: 'bin', at: 180, icon: LuTrash2 },
+  { id: 'undo', at: 270, icon: LuUndo2 },
+];
+
+const polar = (deg: number, r: number) => {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [Math.cos(a) * r, Math.sin(a) * r] as const;
+};
+
+/** A ring segment from `a0` to `a1` degrees. */
+function segment(a0: number, a1: number) {
+  const [x0, y0] = polar(a0, OUTER);
+  const [x1, y1] = polar(a1, OUTER);
+  const [x2, y2] = polar(a1, INNER);
+  const [x3, y3] = polar(a0, INNER);
+  return `M${x0} ${y0} A${OUTER} ${OUTER} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${INNER} ${INNER} 0 0 0 ${x3} ${y3}Z`;
+}
+
+/** Which segment a point (relative to the centre) is over, if any. */
+export function segmentAt(dx: number, dy: number): RadialChoice | null {
+  const d = Math.hypot(dx, dy);
+  if (d < INNER || d > OUTER + 12) return null;
+  const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 360) % 360;
+  return SEGMENTS[Math.round(deg / 90) % 4]!.id;
+}
+
+/**
+ * The circle menu that opens after pressing and holding: Note, Redo, Bin and
+ * Undo around the pointer. Pick one by releasing over it or clicking it.
+ */
+export function RadialMenu({
+  x,
+  y,
+  labels,
+  disabled,
+  onPick,
+  onClose,
+}: {
+  x: number;
+  y: number;
+  labels: Record<RadialChoice, string>;
+  disabled?: Partial<Record<RadialChoice, boolean>>;
+  onPick: (c: RadialChoice) => void;
+  onClose: () => void;
+}) {
+  const [hover, setHover] = useState<RadialChoice | null>(null);
+
+  useEffect(() => {
+    const rel = (e: PointerEvent) => segmentAt(e.clientX - x, e.clientY - y);
+    const move = (e: PointerEvent) => setHover(rel(e));
+    // Releasing over a segment picks it (press, hold, slide, let go).
+    const up = (e: PointerEvent) => {
+      const c = rel(e);
+      if (c && !disabled?.[c]) onPick(c);
+    };
+    const down = (e: PointerEvent) => {
+      const c = rel(e);
+      if (!c) onClose();
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key);
+    };
+  }, [x, y, disabled, onPick, onClose]);
+
+  const label = hover ? labels[hover] : null;
+  return (
+    <motion.div
+      className="sm-radial"
+      style={{ left: x, top: y }}
+      initial={{ opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.8 }}
+      transition={{ type: 'spring', stiffness: 520, damping: 30 }}
+      role="menu"
+      aria-label="Quick actions"
+    >
+      <svg
+        width={OUTER * 2 + 4}
+        height={OUTER * 2 + 4}
+        viewBox={`${-OUTER - 2} ${-OUTER - 2} ${OUTER * 2 + 4} ${OUTER * 2 + 4}`}
+      >
+        {SEGMENTS.map((s) => {
+          const off = disabled?.[s.id];
+          const [ix, iy] = polar(s.at, (OUTER + INNER) / 2);
+          const Icon = s.icon;
+          return (
+            <g
+              key={s.id}
+              role="menuitem"
+              aria-label={labels[s.id]}
+              aria-disabled={off || undefined}
+              className="sm-radial-seg"
+              data-hover={hover === s.id || undefined}
+              data-off={off || undefined}
+            >
+              <path d={segment(s.at - 45 + GAP / 2, s.at + 45 - GAP / 2)} />
+              <foreignObject x={ix - 11} y={iy - 11} width={22} height={22}>
+                <Icon size={22} aria-hidden />
+              </foreignObject>
+            </g>
+          );
+        })}
+        <circle r={INNER - 6} className="sm-radial-hub" />
+        <foreignObject x={-10} y={-10} width={20} height={20}>
+          <LuMousePointer2 size={20} aria-hidden />
+        </foreignObject>
+      </svg>
+      {label && <div className="sm-radial-label">{label}</div>}
+    </motion.div>
+  );
+}

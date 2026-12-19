@@ -64,10 +64,34 @@ export interface BoardChat {
   updatedAt: number;
 }
 
+/** One page of the notepad. */
+export interface NotePage {
+  id: string;
+  text: string;
+  color: NoteColor;
+}
+export const NOTE_COLORS = ['yellow', 'green', 'blue', 'pink'] as const;
+export type NoteColor = (typeof NOTE_COLORS)[number];
+
+/** A board's notepad: its pages, the bin (most recent last) and where the pad sits. */
+export interface Notepad {
+  boardId: string;
+  pages: NotePage[];
+  /** Index of the page on top. */
+  current: number;
+  /** Binned pages, most recent last, with where they were so they go back there. */
+  bin: { page: NotePage; index: number }[];
+  open: boolean;
+  /** Top-left of the pad in the board area, in px. Unset: the starting spot. */
+  pos?: { x: number; y: number };
+  updatedAt: number;
+}
+
 class SketchmindDB extends Dexie {
   boards!: EntityTable<Board, 'id'>;
   chats!: EntityTable<BoardChat, 'boardId'>;
   memories!: EntityTable<Memory, 'id'>;
+  notepads!: EntityTable<Notepad, 'boardId'>;
 
   constructor() {
     super('sketchmind');
@@ -77,6 +101,12 @@ class SketchmindDB extends Dexie {
       boards: '&id, updatedAt',
       chats: '&boardId',
       memories: '&id, kind, boardId, updatedAt',
+    });
+    this.version(4).stores({
+      boards: '&id, updatedAt',
+      chats: '&boardId',
+      memories: '&id, kind, boardId, updatedAt',
+      notepads: '&boardId',
     });
   }
 }
@@ -126,9 +156,10 @@ export const renameBoard = (id: string, name: string) =>
   db.boards.update(id, { name: name.trim() || 'Untitled board', updatedAt: Date.now() });
 
 export const deleteBoard = (id: string) =>
-  db.transaction('rw', db.boards, db.chats, db.memories, async () => {
+  db.transaction('rw', [db.boards, db.chats, db.memories, db.notepads], async () => {
     await db.boards.delete(id);
     await db.chats.delete(id);
+    await db.notepads.delete(id);
     await db.memories.where('boardId').equals(id).delete();
   });
 

@@ -53,7 +53,11 @@ export const newEditKey = () => `${newShareId()}${newShareId()}`;
 
 /** Edit keys are stored only as a SHA-256 hash, never as they are. */
 export async function hashEditKey(key: string): Promise<string> {
-  const digest = await webCrypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  // The shared package builds without DOM types, so TextEncoder is looked up on globalThis.
+  const { TextEncoder: Encoder } = globalThis as unknown as {
+    TextEncoder: new () => { encode(s: string): Uint8Array };
+  };
+  const digest = await webCrypto.subtle.digest('SHA-256', new Encoder().encode(key));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 

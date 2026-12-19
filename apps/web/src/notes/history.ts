@@ -1,0 +1,57 @@
+/**
+ * One undo/redo order for the board and the notepad together.
+ *
+ * Excalidraw keeps its own history of board changes; the notepad's bin moves
+ * (throwing a note away, taking one back out) aren't in it. This keeps the
+ * order of both: each board change leaves a "board" marker, each bin move a
+ * note entry. Undo takes the newest: a board marker hands over to
+ * Excalidraw's own undo, a note entry is reversed here. Redo does the same in
+ * the other direction.
+ */
+export type NoteMove = { kind: 'note'; type: 'bin' | 'restore'; pageId: string };
+export type HistoryEntry = { kind: 'board' } | NoteMove;
+
+const LIMIT = 200;
+
+export class UnifiedHistory {
+  private done: HistoryEntry[] = [];
+  private undone: HistoryEntry[] = [];
+
+  /** A board change (one gesture). */
+  board() {
+    this.push({ kind: 'board' });
+  }
+
+  /** A note was thrown away or taken back out. */
+  note(type: NoteMove['type'], pageId: string) {
+    this.push({ kind: 'note', type, pageId });
+  }
+
+  private push(e: HistoryEntry) {
+    this.done = [...this.done, e].slice(-LIMIT);
+    this.undone = [];
+  }
+
+  /**
+   * What undo should do now. With nothing recorded it still hands over to the
+   * board, so Excalidraw's own history works as it always did.
+   */
+  undo(): HistoryEntry {
+    const e = this.done.pop() ?? { kind: 'board' };
+    this.undone.push(e);
+    return e;
+  }
+
+  redo(): HistoryEntry {
+    const e = this.undone.pop() ?? { kind: 'board' };
+    this.done.push(e);
+    return e;
+  }
+
+  get canUndoNote() {
+    return this.done.at(-1)?.kind === 'note';
+  }
+}
+
+/** The opposite of a note move: undoing a throw takes the note back out, and so on. */
+export const reverse = (m: NoteMove): NoteMove['type'] => (m.type === 'bin' ? 'restore' : 'bin');

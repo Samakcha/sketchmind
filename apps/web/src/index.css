@@ -1759,3 +1759,302 @@ html.sm-grabbing * {
   overflow: hidden;
   box-shadow: 0 18px 50px rgb(0 0 0 / 0.3);
 }
+
+/* ── Notepad, bin and the press-and-hold menu (src/notes) ─────────────── */
+.sm-notepad {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: #fffdf5;
+  box-shadow:
+    0 10px 30px rgb(0 0 0 / 0.28),
+    0 2px 6px rgb(0 0 0 / 0.18);
+  font-family: Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: #1e1e1e;
+  overflow: hidden;
+}
+.sm-notepad-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  background: #f4f1e6;
+  border-bottom: 1px solid rgb(0 0 0 / 0.08);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.sm-notepad-bar:active {
+  cursor: grabbing;
+}
+.sm-notepad-grip {
+  opacity: 0.45;
+  margin-right: 2px;
+}
+.sm-notepad-count {
+  min-width: 38px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+.sm-note-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: #3b3b3b;
+}
+.sm-note-btn:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.07);
+}
+.sm-note-btn:disabled {
+  opacity: 0.3;
+}
+.sm-note-page {
+  position: relative;
+  height: 200px;
+  overflow: hidden;
+  /* Faint ruled lines, like a notepad. */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 27px,
+    rgb(0 0 0 / 0.07) 27px 28px
+  ) !important;
+  background-blend-mode: multiply;
+}
+.sm-note-text {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 6px 14px 10px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
+  font-size: 18px;
+  line-height: 28px;
+  color: #1e1e1e;
+}
+.sm-note-text::placeholder {
+  color: rgb(0 0 0 / 0.35);
+}
+.sm-note-empty {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
+  font-size: 18px;
+  color: rgb(0 0 0 / 0.55);
+}
+.sm-note-empty span {
+  text-decoration: underline;
+}
+.sm-notepad-colors {
+  display: flex;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #f4f1e6;
+  border-top: 1px solid rgb(0 0 0 / 0.08);
+}
+.sm-note-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid rgb(0 0 0 / 0.18);
+}
+.sm-note-swatch[data-active] {
+  outline: 2px solid #1e5fd8;
+  outline-offset: 2px;
+}
+
+/* A note being crumpled or unfolded: a copy in a fixed layer. */
+.sm-ghost {
+  overflow: hidden;
+  border-radius: 0;
+  will-change: transform, clip-path;
+}
+.sm-creases {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.55), transparent 42%),
+    radial-gradient(circle at 70% 76%, rgb(0 0 0 / 0.32), transparent 58%),
+    linear-gradient(118deg, transparent 38%, rgb(0 0 0 / 0.2) 39.5%, transparent 42%),
+    linear-gradient(32deg, transparent 54%, rgb(0 0 0 / 0.18) 55.5%, transparent 58%),
+    linear-gradient(162deg, transparent 22%, rgb(255 255 255 / 0.45) 24%, transparent 27%),
+    linear-gradient(78deg, transparent 63%, rgb(0 0 0 / 0.16) 64.5%, transparent 67%),
+    linear-gradient(-20deg, transparent 30%, rgb(255 255 255 / 0.3) 31.5%, transparent 34%);
+}
+
+.sm-bin {
+  position: absolute;
+  right: 18px;
+  bottom: 84px;
+  z-index: 31;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.sm-bin-body {
+  position: relative;
+  display: block;
+  padding: 0 !important;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.25));
+}
+.sm-bin-body:disabled {
+  cursor: default;
+}
+.sm-bin-body svg path {
+  fill: rgb(255 255 255 / 0.08);
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sm-bin-body:hover:not(:disabled) svg path {
+  fill: rgb(255 255 255 / 0.18);
+}
+/* Where paper balls go in and come out: just under the lid. */
+.sm-bin-mouth {
+  position: absolute;
+  left: 22px;
+  top: 30px;
+  width: 40px;
+  height: 14px;
+  pointer-events: none;
+}
+.sm-bin-count {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ff8c1a;
+  color: #fff;
+  font:
+    600 11px/20px Roboto,
+    Arial,
+    sans-serif;
+  text-align: center;
+}
+.sm-bin-hide {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.25);
+  color: #fff;
+  font-size: 16px;
+  line-height: 20px;
+}
+.sm-bin-tab {
+  position: absolute;
+  right: 0;
+  bottom: 120px;
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px 6px 8px;
+  border-radius: 10px 0 0 10px;
+  background: #fffdf5;
+  color: #1e1e1e;
+  font:
+    500 12px Roboto,
+    Arial,
+    sans-serif;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+/* Press and hold: a ring fills around the pointer, then the circle menu opens. */
+.sm-hold-ring {
+  position: fixed;
+  z-index: 1001;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: conic-gradient(#ff8c1a var(--p), rgb(255 255 255 / 0.25) 0);
+  mask: radial-gradient(circle, transparent 15px, #000 16px);
+  animation: sm-hold var(--hold) linear forwards;
+}
+@property --p {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@keyframes sm-hold {
+  to {
+    --p: 100%;
+  }
+}
+.sm-radial {
+  position: fixed;
+  z-index: 1001;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.sm-radial svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 8px 22px rgb(0 0 0 / 0.35));
+}
+.sm-radial-seg {
+  pointer-events: auto;
+  cursor: pointer;
+  color: #1e1e1e;
+}
+.sm-radial-seg > path {
+  fill: #fffdf5;
+  stroke: rgb(0 0 0 / 0.12);
+  transition: fill 0.12s;
+}
+.sm-radial-seg[data-hover] > path {
+  fill: #ffec99;
+}
+.sm-radial-seg[data-off] {
+  opacity: 0.35;
+  cursor: default;
+}
+.sm-radial-seg svg,
+.sm-radial foreignObject svg {
+  filter: none;
+}
+.sm-radial-hub {
+  fill: #1e1e1e;
+}
+.sm-radial > svg > foreignObject:last-child {
+  color: #fff;
+}
+.sm-radial-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  translate: -50% 0;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #1e1e1e;
+  color: #fff;
+  font:
+    500 12px Roboto,
+    Arial,
+    sans-serif;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sm-hold-ring {
+    animation-duration: 0s;
+  }
+}

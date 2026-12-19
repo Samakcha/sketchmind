@@ -1,4 +1,5 @@
-import { LuSparkles } from 'react-icons/lu';
+import { LuSparkles, LuStickyNote } from 'react-icons/lu';
+import { NotesLayer, type NotesHandle } from '../notes/NotesLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   useCallback,
@@ -775,6 +776,8 @@ export function BoardView({
 
   const [clearOpen, setClearOpen] = useState(false);
   const [ideaOpen, setIdeaOpen] = useState<false | 'flow' | 'mindmap'>(false);
+  const notesRef = useRef<NotesHandle>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
 
   // Idea → flow: draw the plan's flowchart on the board (or the steps as a note
   // if there's no usable chart), and put the next steps in the chat.
@@ -1124,6 +1127,16 @@ export function BoardView({
           <button
             type="button"
             className="sm-btn-ghost"
+            data-active={notesOpen}
+            onClick={() => notesRef.current?.toggle()}
+            title={notesOpen ? 'Hide the notepad' : 'Show the notepad'}
+          >
+            <LuStickyNote size={15} aria-hidden />
+            <span className="hidden sm:inline">Notes</span>
+          </button>
+          <button
+            type="button"
+            className="sm-btn-ghost"
             data-active={prefs.panelOpen}
             onClick={() => setPrefs({ panelOpen: !prefs.panelOpen })}
             title="Toggle AI panel"
@@ -1221,6 +1234,14 @@ export function BoardView({
               </button>
             )}
           </div>
+          <NotesLayer
+            ref={notesRef}
+            boardId={board.id}
+            api={api}
+            boardRef={boardRef}
+            ink={spec.ink}
+            onOpenChange={setNotesOpen}
+          />
           <Checklist />
         </div>
 
