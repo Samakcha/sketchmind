@@ -1,7 +1,11 @@
 import { useRef } from 'react';
 import { LuTrash2 } from 'react-icons/lu';
 import type { NoteSpot, StuckNote } from '../boards/db';
-import { NOTE_PAPER } from './Notepad';
+import { NOTE_PAPER, NOTE_SIZE } from './Notepad';
+
+/** Smallest and largest a stuck note can be resized to (scene units). */
+const MIN_SIZE = 140;
+const MAX_SIZE = 640;
 
 /** How the board is showing the scene: where scene (0, 0) is in the board area, and the zoom. */
 export interface BoardView {
@@ -35,6 +39,7 @@ export function StuckNotes({
   onBin: (id: string) => void;
 }) {
   const drag = useRef<{ id: string; x0: number; y0: number; at: NoteSpot } | null>(null);
+  const sizing = useRef<{ id: string; x0: number; y0: number; size: number } | null>(null);
 
   return (
     <div
@@ -57,6 +62,8 @@ export function StuckNotes({
               style={{
                 ['--paper' as string]: NOTE_PAPER[n.color].paper,
                 ['--back' as string]: NOTE_PAPER[n.color].back,
+                width: n.size ?? NOTE_SIZE,
+                height: n.size ?? NOTE_SIZE,
               }}
             >
               <div
@@ -103,6 +110,32 @@ export function StuckNotes({
             >
               <LuTrash2 size={14} aria-hidden />
             </button>
+            {/* Drag the bottom-right corner to make the note bigger or smaller (it stays square). */}
+            <div
+              className="sm-stuck-size"
+              title="Drag to resize the note"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                sizing.current = {
+                  id: n.id,
+                  x0: e.clientX,
+                  y0: e.clientY,
+                  size: n.size ?? NOTE_SIZE,
+                };
+              }}
+              onPointerMove={(e) => {
+                const r = sizing.current;
+                if (!r) return;
+                const d = Math.max(e.clientX - r.x0, e.clientY - r.y0) / view.zoom;
+                const size = Math.round(Math.max(MIN_SIZE, Math.min(MAX_SIZE, r.size + d)));
+                onMove(r.id, { size });
+              }}
+              onPointerUp={() => (sizing.current = null)}
+              onPointerCancel={() => (sizing.current = null)}
+            />
           </div>
         ))}
     </div>

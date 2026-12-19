@@ -51,8 +51,9 @@ export function goTo(s: PadState, index: number): PadState {
 export function binPage(s: PadState, id: string): PadState {
   const onBoard = s.stuck.find((p) => p.id === id);
   if (onBoard) {
-    const { x, y, rot, ...page } = onBoard;
-    const bin = [...s.bin, { page, index: 0, at: { x, y, rot } }].slice(-BIN_LIMIT);
+    const { x, y, rot, size, ...page } = onBoard;
+    const at = size ? { x, y, rot, size } : { x, y, rot };
+    const bin = [...s.bin, { page, index: 0, at }].slice(-BIN_LIMIT);
     return { ...s, stuck: s.stuck.filter((p) => p.id !== id), bin };
   }
   const index = s.pages.findIndex((p) => p.id === id);
@@ -106,7 +107,7 @@ export function peelPage(s: PadState, id: string, at: NoteSpot): PadState {
 export function unpeelPage(s: PadState, id: string): PadState {
   const note = s.stuck.find((p) => p.id === id);
   if (!note) return s;
-  const { x: _x, y: _y, rot: _rot, ...page } = note;
+  const { x: _x, y: _y, rot: _rot, size: _size, ...page } = note;
   const pages = s.pages.length === 1 && !s.pages[0]!.text.trim() ? [] : s.pages;
   const index = pages.length ? Math.min(s.current, pages.length) : 0;
   return {

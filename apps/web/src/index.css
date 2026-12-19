@@ -2231,6 +2231,32 @@ html.sm-grabbing * {
 .sm-stuck-bin:focus-visible {
   opacity: 1;
 }
+/* The resize handle: a few diagonal ridges in the bottom-right corner. */
+.sm-stuck-size {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  background: linear-gradient(
+    135deg,
+    transparent 45%,
+    rgb(0 0 0 / 0.28) 45% 52%,
+    transparent 52% 64%,
+    rgb(0 0 0 / 0.28) 64% 71%,
+    transparent 71% 83%,
+    rgb(0 0 0 / 0.28) 83% 90%,
+    transparent 90%
+  );
+}
+.sm-stuck:hover .sm-stuck-size,
+.sm-stuck-size:active {
+  opacity: 1;
+}
 /* The note in your hand, once it has come off the pad: lifted, tilted, with
    a deep shadow, and already at the board's zoom. */
 .sm-held {

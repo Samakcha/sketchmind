@@ -78,6 +78,8 @@ export interface NoteSpot {
   x: number;
   y: number;
   rot: number;
+  /** Side of the square note, in scene units. Unset: the pad's size (240). */
+  size?: number;
 }
 export type StuckNote = NotePage & NoteSpot;
 

@@ -75,4 +75,13 @@ describe('peeling notes onto the board', () => {
     s = moveStuck(peelPage(s, id, spot), id, { x: 7 });
     expect(s.stuck[0]).toMatchObject({ x: 7, y: 50 });
   });
+
+  it("keeps a resized note's size through the bin", () => {
+    let s = addPage(emptyPad());
+    const id = s.pages[0]!.id;
+    s = moveStuck(peelPage(s, id, spot), id, { size: 320 });
+    const back = restorePage(binPage(s, id));
+    expect(back.stuck[0]).toMatchObject({ id, size: 320 });
+    expect(unpeelPage(back, id).pages.find((p) => p.id === id)).not.toHaveProperty('size');
+  });
 });
