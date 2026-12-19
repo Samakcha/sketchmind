@@ -2081,29 +2081,8 @@ html.sm-grabbing * {
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
 }
 
-/* Press and hold: a ring fills around the pointer, then the circle menu opens. */
-.sm-hold-ring {
-  position: fixed;
-  z-index: 1001;
-  width: 44px;
-  height: 44px;
-  margin: -22px 0 0 -22px;
-  border-radius: 999px;
-  pointer-events: none;
-  background: conic-gradient(#ff8c1a var(--p), rgb(255 255 255 / 0.25) 0);
-  mask: radial-gradient(circle, transparent 15px, #000 16px);
-  animation: sm-hold var(--hold) linear forwards;
-}
-@property --p {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 0%;
-}
-@keyframes sm-hold {
-  to {
-    --p: 100%;
-  }
-}
+/* The circle menu (middle-button click): black segments with white icons,
+   opening out of the pointer one after another. */
 .sm-radial {
   position: fixed;
   z-index: 1001;
@@ -2113,33 +2092,36 @@ html.sm-grabbing * {
 .sm-radial svg {
   display: block;
   overflow: visible;
-  filter: drop-shadow(0 8px 22px rgb(0 0 0 / 0.35));
 }
 .sm-radial-seg {
   pointer-events: auto;
   cursor: pointer;
-  color: #1e1e1e;
+  color: #fff;
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.35));
 }
 .sm-radial-seg > path {
-  fill: #fffdf5;
-  stroke: rgb(0 0 0 / 0.12);
+  fill: #111;
+  stroke: rgb(255 255 255 / 0.14);
+  stroke-width: 1;
   transition: fill 0.12s;
 }
 .sm-radial-seg[data-hover] > path {
-  fill: #ffec99;
+  fill: #3a3a3a;
+  stroke: rgb(255 255 255 / 0.5);
 }
 .sm-radial-seg[data-off] {
   opacity: 0.35;
   cursor: default;
 }
-.sm-radial-seg svg,
 .sm-radial foreignObject svg {
-  filter: none;
+  display: block;
 }
 .sm-radial-hub {
-  fill: #1e1e1e;
+  fill: #111;
+  stroke: #fff;
+  stroke-width: 2;
 }
-.sm-radial > svg > foreignObject:last-child {
+.sm-radial-hub-icon {
   color: #fff;
 }
 .sm-radial-label {
@@ -2150,17 +2132,12 @@ html.sm-grabbing * {
   white-space: nowrap;
   padding: 3px 9px;
   border-radius: 999px;
-  background: #1e1e1e;
+  background: #111;
   color: #fff;
   font:
     500 12px Roboto,
     Arial,
     sans-serif;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sm-hold-ring {
-    animation-duration: 0s;
-  }
 }
 
 /* ── Notes stuck on the board ─────────────────────────────────────────────

@@ -33,10 +33,10 @@ import {
   type PadState,
 } from './notepadModel';
 
-/** How long to press and hold before the circle menu opens. */
-export const HOLD_MS = 600;
-/** Moving further than this (px) while holding cancels it: it's a drag. */
-const HOLD_SLOP = 6;
+/** A middle-button press that moves further than this (px) is a pan, not a click. */
+const CLICK_SLOP = 6;
+/** …or that is held longer than this (ms). */
+const CLICK_MS = 500;
 const START = { x: 96, y: 64 };
 const FLIP_MS = 600;
 /** Pulling the corner this far (px) from where it was grabbed peels the whole note. */
@@ -77,7 +77,7 @@ const writable = (el: EventTarget | null) =>
 
 /**
  * Everything to do with the notepad on a board: the pad itself, the bin, the
- * press-and-hold circle menu, and one undo/redo order for the board and the
+ * circle menu (a middle-button click), and one undo/redo order for the board and the
  * notes together (see history.ts).
  */
 export const NotesLayer = forwardRef<
@@ -104,7 +104,6 @@ export const NotesLayer = forwardRef<
     /** A note stuck on the board (otherwise the pad's top note). */
     noteId?: string;
   } | null>(null);
-  const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
   const [view, setView] = useState<BoardView>({ x: 0, y: 0, zoom: 1 });
   const [held, setHeld] = useState<Held | null>(null);
   const [landed, setLanded] = useState<string | null>(null);
@@ -600,19 +599,13 @@ export const NotesLayer = forwardRef<
     };
   }, [boardRef]);
 
-  // ── Press and hold: the circle menu ─────────────────────────────────────
+  // ── Middle-button click: the circle menu ─────────────────────────────────
+  // A click of the middle button (the scroll wheel) opens it where the pointer
+  // is. Pressing and dragging with it still pans the board, as before.
   useEffect(() => {
     const board = boardRef.current;
     if (!board) return;
-    let fire: ReturnType<typeof setTimeout> | undefined;
-    let show: ReturnType<typeof setTimeout> | undefined;
-    let start: { x: number; y: number; id: number } | null = null;
-    const cancel = () => {
-      clearTimeout(fire);
-      clearTimeout(show);
-      start = null;
-      setRing(null);
-    };
+    let start: { x: number; y: number; t: number; target: HTMLElement } | null = null;
     const onDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
       // Clicking the board leaves the note being typed in, so ⌘Z undoes on the board again.
@@ -623,48 +616,34 @@ export const NotesLayer = forwardRef<
         !t.closest('[data-notepad], .sm-stuck')
       )
         typing.blur();
-      if (e.button !== 0 || !e.isPrimary) return;
-      // The curled corner is for pulling the page over, not for the circle menu.
-      const onNote = !!t.closest('[data-note-page]') && !t.closest('.sm-sticky-curl');
-      const onCanvas = t.tagName === 'CANVAS' && !!t.closest('.excalidraw');
-      if (!onNote && !onCanvas) return;
-      if (onCanvas) {
-        const st = api?.getAppState();
-        if (
-          st?.editingTextElement ||
-          ['freedraw', 'text', 'eraser', 'laser'].includes(st?.activeTool.type ?? '')
-        )
-          return;
-      }
-      start = { x: e.clientX, y: e.clientY, id: e.pointerId };
-      const at = { x: e.clientX, y: e.clientY };
-      show = setTimeout(() => setRing(at), 120);
-      fire = setTimeout(() => {
-        cancel();
-        const noteId = t.closest<HTMLElement>('[data-note-id]')?.dataset.noteId;
-        setRadial({ ...at, on: onNote ? 'note' : 'board', noteId });
-      }, HOLD_MS);
+      if (e.button !== 1) return;
+      start = { x: e.clientX, y: e.clientY, t: performance.now(), target: t };
     };
-    const onMove = (e: PointerEvent) => {
-      if (
-        start &&
-        e.pointerId === start.id &&
-        Math.hypot(e.clientX - start.x, e.clientY - start.y) > HOLD_SLOP
-      )
-        cancel();
+    const onUp = (e: PointerEvent) => {
+      if (e.button !== 1 || !start) return;
+      const s = start;
+      start = null;
+      const moved = Math.hypot(e.clientX - s.x, e.clientY - s.y) > CLICK_SLOP;
+      if (moved || performance.now() - s.t > CLICK_MS) return; // that was a pan
+      const onNote = !!s.target.closest('[data-note-page]');
+      const noteId = s.target.closest<HTMLElement>('[data-note-id]')?.dataset.noteId;
+      setRadial({ x: e.clientX, y: e.clientY, on: onNote ? 'note' : 'board', noteId });
+    };
+    // No browser auto-scroll (Windows) or paste (Linux) on a middle click here.
+    const noDefault = (e: MouseEvent) => {
+      if (e.button === 1) e.preventDefault();
     };
     board.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('pointermove', onMove, true);
-    window.addEventListener('pointerup', cancel, true);
-    window.addEventListener('pointercancel', cancel, true);
+    window.addEventListener('pointerup', onUp, true);
+    board.addEventListener('mousedown', noDefault, true);
+    board.addEventListener('auxclick', noDefault, true);
     return () => {
-      cancel();
       board.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('pointermove', onMove, true);
-      window.removeEventListener('pointerup', cancel, true);
-      window.removeEventListener('pointercancel', cancel, true);
+      window.removeEventListener('pointerup', onUp, true);
+      board.removeEventListener('mousedown', noDefault, true);
+      board.removeEventListener('auxclick', noDefault, true);
     };
-  }, [api, boardRef]);
+  }, [boardRef]);
 
   const current = pad.pages[pad.current];
   const pick = (c: RadialChoice) => {
@@ -789,13 +768,6 @@ export const NotesLayer = forwardRef<
         )}
       </AnimatePresence>
 
-      {ring && (
-        <div
-          className="sm-hold-ring"
-          style={{ left: ring.x, top: ring.y, ['--hold' as string]: `${HOLD_MS - 120}ms` }}
-          aria-hidden
-        />
-      )}
       <AnimatePresence>
         {radial && (
           <RadialMenu

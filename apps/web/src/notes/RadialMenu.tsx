@@ -39,9 +39,12 @@ export function segmentAt(dx: number, dy: number): RadialChoice | null {
   return SEGMENTS[Math.round(deg / 90) % 4]!.id;
 }
 
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /**
- * The circle menu that opens after pressing and holding: Note, Redo, Bin and
- * Undo around the pointer. Pick one by releasing over it or clicking it.
+ * The circle menu that opens on a middle-button click: Note, Redo, Bin and
+ * Undo around the pointer. It morphs out of the pointer, the dark hub first
+ * and then each segment in turn, sweeping round. Pick one by clicking it.
  */
 export function RadialMenu({
   x,
@@ -63,8 +66,9 @@ export function RadialMenu({
   useEffect(() => {
     const rel = (e: PointerEvent) => segmentAt(e.clientX - x, e.clientY - y);
     const move = (e: PointerEvent) => setHover(rel(e));
-    // Releasing over a segment picks it (press, hold, slide, let go).
+    // Clicking a segment picks it (left button).
     const up = (e: PointerEvent) => {
+      if (e.button !== 0) return;
       const c = rel(e);
       if (c && !disabled?.[c]) onPick(c);
     };
@@ -90,10 +94,7 @@ export function RadialMenu({
     <motion.div
       className="sm-radial"
       style={{ left: x, top: y }}
-      initial={{ opacity: 0, scale: 0.6 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.8 }}
-      transition={{ type: 'spring', stiffness: 520, damping: 30 }}
+      exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.15 } }}
       role="menu"
       aria-label="Quick actions"
     >
@@ -102,13 +103,21 @@ export function RadialMenu({
         height={OUTER * 2 + 4}
         viewBox={`${-OUTER - 2} ${-OUTER - 2} ${OUTER * 2 + 4} ${OUTER * 2 + 4}`}
       >
-        {SEGMENTS.map((s) => {
+        {SEGMENTS.map((s, i) => {
           const off = disabled?.[s.id];
           const [ix, iy] = polar(s.at, (OUTER + INNER) / 2);
           const Icon = s.icon;
           return (
-            <g
+            <motion.g
               key={s.id}
+              initial={reduced() ? false : { scale: 0.2, rotate: -40, opacity: 0 }}
+              animate={{ scale: hover === s.id && !off ? 1.06 : 1, rotate: 0, opacity: 1 }}
+              transition={{
+                type: 'spring',
+                stiffness: 420,
+                damping: 26,
+                delay: hover ? 0 : 0.06 + i * 0.07,
+              }}
               role="menuitem"
               aria-label={labels[s.id]}
               aria-disabled={off || undefined}
@@ -116,17 +125,25 @@ export function RadialMenu({
               data-hover={hover === s.id || undefined}
               data-off={off || undefined}
             >
+              {/* Makes every segment's box the whole wheel, so each grows out of the centre. */}
+              <circle r={OUTER} fill="none" pointerEvents="none" />
               <path d={segment(s.at - 45 + GAP / 2, s.at + 45 - GAP / 2)} />
               <foreignObject x={ix - 11} y={iy - 11} width={22} height={22}>
                 <Icon size={22} aria-hidden />
               </foreignObject>
-            </g>
+            </motion.g>
           );
         })}
-        <circle r={INNER - 6} className="sm-radial-hub" />
-        <foreignObject x={-10} y={-10} width={20} height={20}>
-          <LuMousePointer2 size={20} aria-hidden />
-        </foreignObject>
+        <motion.g
+          initial={reduced() ? false : { scale: 0 }}
+          animate={{ scale: 1 }}
+          transition={{ type: 'spring', stiffness: 600, damping: 24 }}
+        >
+          <circle r={INNER - 6} className="sm-radial-hub" />
+          <foreignObject x={-9} y={-9} width={18} height={18} className="sm-radial-hub-icon">
+            <LuMousePointer2 size={18} aria-hidden />
+          </foreignObject>
+        </motion.g>
       </svg>
       {label && <div className="sm-radial-label">{label}</div>}
     </motion.div>
