@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { LuMousePointer2, LuRedo2, LuStickyNote, LuTrash2, LuUndo2 } from 'react-icons/lu';
+import { LuMenu, LuRedo2, LuStickyNote, LuTrash2, LuUndo2 } from 'react-icons/lu';
 import type { IconType } from 'react-icons';
 
 export type RadialChoice = 'note' | 'redo' | 'bin' | 'undo';
 
 const OUTER = 84;
 const INNER = 32;
-const GAP = 4; // degrees between segments
+const GAP = 5; // degrees between segments
 
 /** Top Note, right Redo, bottom Bin, left Undo: a compass. Angles in degrees, 0 = up, clockwise. */
 const SEGMENTS: { id: RadialChoice; at: number; icon: IconType }[] = [
@@ -22,13 +22,25 @@ const polar = (deg: number, r: number) => {
   return [Math.cos(a) * r, Math.sin(a) * r] as const;
 };
 
-/** A ring segment from `a0` to `a1` degrees. */
+/** How round each segment's corners are (px). */
+const ROUND = 9;
+
+/**
+ * A ring segment from `a0` to `a1` degrees with soft, rounded corners. The
+ * shape is drawn ROUND px inside its edges and stroked ROUND*2 wide in its
+ * own colour with round joins, which puts it back to full size with every
+ * corner rounded.
+ */
 function segment(a0: number, a1: number) {
-  const [x0, y0] = polar(a0, OUTER);
-  const [x1, y1] = polar(a1, OUTER);
-  const [x2, y2] = polar(a1, INNER);
-  const [x3, y3] = polar(a0, INNER);
-  return `M${x0} ${y0} A${OUTER} ${OUTER} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${INNER} ${INNER} 0 0 0 ${x3} ${y3}Z`;
+  const ro = OUTER - ROUND;
+  const ri = INNER + ROUND;
+  // Pull the sides in by ROUND px (as an angle at each radius).
+  const deg = (px: number, r: number) => (px / r) * (180 / Math.PI);
+  const [x0, y0] = polar(a0 + deg(ROUND, ro), ro);
+  const [x1, y1] = polar(a1 - deg(ROUND, ro), ro);
+  const [x2, y2] = polar(a1 - deg(ROUND, ri), ri);
+  const [x3, y3] = polar(a0 + deg(ROUND, ri), ri);
+  return `M${x0} ${y0} A${ro} ${ro} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${ri} ${ri} 0 0 0 ${x3} ${y3}Z`;
 }
 
 /** Which segment a point (relative to the centre) is over, if any. */
@@ -141,7 +153,7 @@ export function RadialMenu({
         >
           <circle r={INNER - 6} className="sm-radial-hub" />
           <foreignObject x={-9} y={-9} width={18} height={18} className="sm-radial-hub-icon">
-            <LuMousePointer2 size={18} aria-hidden />
+            <LuMenu size={18} aria-hidden />
           </foreignObject>
         </motion.g>
       </svg>

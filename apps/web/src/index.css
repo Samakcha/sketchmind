@@ -2100,14 +2100,18 @@ html.sm-grabbing * {
   filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.35));
 }
 .sm-radial-seg > path {
+  /* Stroked in its own colour with round joins: soft corners (see segment()). */
   fill: #111;
-  stroke: rgb(255 255 255 / 0.14);
-  stroke-width: 1;
-  transition: fill 0.12s;
+  stroke: #111;
+  stroke-width: 18px;
+  stroke-linejoin: round;
+  transition:
+    fill 0.15s,
+    stroke 0.15s;
 }
 .sm-radial-seg[data-hover] > path {
   fill: #3a3a3a;
-  stroke: rgb(255 255 255 / 0.5);
+  stroke: #3a3a3a;
 }
 .sm-radial-seg[data-off] {
   opacity: 0.35;
