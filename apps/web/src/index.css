@@ -342,6 +342,8 @@
     border-left: 1px solid var(--sm-line);
     background: var(--sm-bg);
     color: var(--sm-fg);
+    /* A classic sans for both tabs (Actions and Chat), titles included. */
+    font-family: Roboto, 'Helvetica Neue', Arial, sans-serif;
   }
   /* Fixed width inside, so nothing reflows while the panel slides open. */
   .sm-panel-inner {
@@ -419,9 +421,9 @@
   }
   .sm-starter-title {
     display: block;
-    font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
-    font-size: 16px;
-    line-height: 1.2;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.25;
   }
   .sm-starter-hint {
     display: block;
