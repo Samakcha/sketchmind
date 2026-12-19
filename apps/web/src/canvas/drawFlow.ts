@@ -13,6 +13,7 @@ import { keepOnTheme, PENS, THEMES, type BoardTheme, type PenColor } from '../th
  * board's pen colour, with the plan's title above it, in an empty spot next to
  * what's already there. `colors` gives some boxes (by chart id) another pen;
  * a pen that doesn't belong on this board is swapped for its counterpart.
+ * `fills` lists boxes to hatch in their own pen.
  * Returns false if the chart couldn't be read.
  */
 export async function drawFlow(
@@ -21,6 +22,7 @@ export async function drawFlow(
   title: string,
   theme: BoardTheme,
   colors: Record<string, PenColor['id']> = {},
+  fills: string[] = [],
 ): Promise<boolean> {
   // Loaded on first use: the converter is large.
   const { parseMermaidToExcalidraw } = await import('@excalidraw/mermaid-to-excalidraw');
@@ -42,16 +44,22 @@ export async function drawFlow(
   // The board's dark pen (black on blue, blue on black) is hard to read as
   // small text, so those boxes keep white labels; orange labels stay orange.
   const dark = THEMES[theme].pens.find((p) => p.id === 'black' || p.id === 'blue')!.hex;
+  const filled = new Set(fills);
   // Colour before converting: the skeleton still has the chart's box ids.
   const coloured = skeleton.map((el) => {
     const stroke = el.type === 'arrow' ? ink : penOf(el.id);
-    const text = stroke === dark ? ink : stroke;
+    const isFilled = el.type !== 'arrow' && !!el.id && filled.has(el.id);
+    // Text must stand out from its box: on a filled box it takes a contrasting pen.
+    const text = isFilled ? (stroke === ink ? dark : ink) : stroke === dark ? ink : stroke;
     const label = 'label' in el && el.label ? { label: { ...el.label, strokeColor: text } } : {};
-    return { ...el, ...label, strokeColor: stroke } as typeof el;
+    // A filled box gets hand-drawn hatching in its own pen, so the label still shows through.
+    const fill = isFilled
+      ? { backgroundColor: stroke, fillStyle: 'hachure' as const }
+      : { backgroundColor: 'transparent' };
+    return { ...el, ...label, ...fill, strokeColor: stroke } as typeof el;
   });
   const flow = convertToExcalidrawElements(coloured, { regenerateIds: true }).map((el) => ({
     ...el,
-    backgroundColor: 'transparent',
     roughness: 1,
   })) as ExcalidrawElement[];
   const [fx, fy] = getCommonBounds(flow);

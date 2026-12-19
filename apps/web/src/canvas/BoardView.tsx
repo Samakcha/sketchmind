@@ -775,13 +775,16 @@ export function BoardView({
         mermaid: string | null;
         title?: string;
         colors?: SharedFlowToDraw['colors'];
+        fills?: SharedFlowToDraw['fills'];
       },
       chatTurn: { question: string; scopeLabel: string; provider?: string; model?: string },
     ) => {
       if (!api) return;
       const title = plan.title ?? /^#\s+(.+)$/m.exec(plan.text)?.[1]?.trim() ?? 'Your idea';
       const drawn = plan.mermaid
-        ? await drawFlow(api, plan.mermaid, title, themeRef.current, plan.colors).catch(() => false)
+        ? await drawFlow(api, plan.mermaid, title, themeRef.current, plan.colors, plan.fills).catch(
+            () => false,
+          )
         : false;
       if (!drawn) insertNote(api, plan.text, themeRef.current);
       setPrefs({ panelOpen: true, panelTab: 'chat' });

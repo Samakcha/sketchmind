@@ -8,6 +8,7 @@ export interface SharedFlowToDraw {
   text: string;
   mermaid: string;
   colors?: SharedBoard['colors'];
+  fills?: SharedBoard['fills'];
 }
 
 /**
@@ -94,6 +95,7 @@ export function useSharedLink(): SharedLinkState {
           text: sharedToMarkdown(shared),
           mermaid: shared.mermaid,
           ...(shared.colors ? { colors: shared.colors } : {}),
+          ...(shared.fills ? { fills: shared.fills } : {}),
         },
       });
     })();

@@ -70,6 +70,11 @@ describe('board style', () => {
     expect(r.theme).toBe('black');
     expect(r.colors).toEqual({ B: 'orange', C: 'blue' });
   });
+  it('accepts boxes to fill', () => {
+    const base = { title: 'x', steps: ['a'], mermaid: chart };
+    expect(SharedFlowSchema.parse({ ...base, fills: ['B'] }).fills).toEqual(['B']);
+    expect(SharedFlowSchema.safeParse({ ...base, fills: ['<b>'] }).success).toBe(false);
+  });
   it('refuses colours outside the pens', () => {
     const base = { title: 'x', steps: ['a'], mermaid: chart };
     expect(SharedFlowSchema.safeParse({ ...base, colors: { A: '#ff00ff' } }).success).toBe(false);

@@ -182,10 +182,14 @@ describe('GET /api/boards/:id', () => {
     const { app } = setup();
     const r = await legacy(app, 'tools/call', {
       name: 'create_flow_board',
-      arguments: { ...args, theme: 'black', colors: { B: 'orange' } },
+      arguments: { ...args, theme: 'black', colors: { B: 'orange' }, fills: ['B'] },
     });
     const res = await app.request(`/api/boards/${r.body.result.structuredContent.id}`);
-    expect(await res.json()).toMatchObject({ theme: 'black', colors: { B: 'orange' } });
+    expect(await res.json()).toMatchObject({
+      theme: 'black',
+      colors: { B: 'orange' },
+      fills: ['B'],
+    });
   });
 
   it('404s for unknown or malformed ids', async () => {

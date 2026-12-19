@@ -15,7 +15,7 @@ export const MCP_TOOL = 'create_flow_board';
 const DESCRIPTION = `Draw a plan, idea or process as an editable, hand-drawn flowchart on a new Sketchmind whiteboard, and get a link to open it.
 Use it when the user wants to see their idea or next steps as a flowchart or on a whiteboard.
 Write the chart in Mermaid: start with "flowchart TD", use ids A, B, C..., short labels (at most 6 words) in [square brackets], decisions in {curly braces} with labelled arrows like C{Users want it?} -->|Yes| D[Build MVP]. At most ${SHARED_LIMITS.maxNodes} boxes, ideally 6-12. No style, class, click or init lines.
-Style (optional): the board is hand-drawn in white ink on blueprint blue. Set theme "black" for a dark board. Use colors to give boxes another pen, by box id, e.g. {"E": "orange"}: orange is the accent, for the one or two boxes that matter most (the key decision, a risk, the goal); black (blue board) or blue (black board) for secondary boxes. Leave most boxes white.
+Style (optional): the board is hand-drawn in white ink on blueprint blue. Set theme "black" for a dark board. Use colors to give boxes another pen, by box id, e.g. {"E": "orange"}: orange is the accent, for the one or two boxes that matter most (the key decision, a risk, the goal); black (blue board) or blue (black board) for secondary boxes. Leave most boxes white. Use fills to give boxes a filled background (hand-drawn hatching in the box's colour), e.g. ["E"], for the few boxes that should stand out most.
 Give the link to the user exactly as returned. Opening it copies the board into their browser, where they can edit it and ask Sketchmind's AI about it. A link stops working after ${SHARED_LIMITS.ttlDays} days without being opened.`;
 
 // What the assistant sees. Checked again (and cleaned) with SharedFlowSchema.
@@ -45,6 +45,11 @@ const InputSchema = z.object({
     .describe(
       'Pen colour for some boxes, by box id, e.g. {"C": "orange"}. Unlisted boxes are white.',
     ),
+  fills: z
+    .array(z.string())
+    .max(SHARED_LIMITS.maxColors)
+    .optional()
+    .describe('Box ids to give a filled background (hatching in the box colour), e.g. ["C"].'),
 });
 
 export interface McpDeps {

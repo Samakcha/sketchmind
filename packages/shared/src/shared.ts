@@ -95,6 +95,11 @@ export const SharedFlowSchema = z.object({
       message: `Colour at most ${SHARED_LIMITS.maxColors} boxes.`,
     })
     .optional(),
+  /** Box ids to fill with hand-drawn hatching in the box's own pen colour. */
+  fills: z
+    .array(z.string().regex(/^[A-Za-z]\w{0,30}$/))
+    .max(SHARED_LIMITS.maxColors)
+    .optional(),
 });
 export type SharedFlowInput = z.input<typeof SharedFlowSchema>;
 export type SharedFlow = z.output<typeof SharedFlowSchema>;
