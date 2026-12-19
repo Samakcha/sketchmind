@@ -28,6 +28,10 @@ export const SHARED_THEMES = ['blue', 'black'] as const;
  */
 export const SHARED_PENS = ['white', 'black', 'blue', 'orange'] as const;
 export type SharedPen = (typeof SHARED_PENS)[number];
+/** Box backgrounds: Excalidraw's pastel swatches, or hatching in the box's pen. */
+export const SHARED_FILLS = ['yellow', 'green', 'blue', 'pink', 'hatch'] as const;
+export type SharedFill = (typeof SHARED_FILLS)[number];
+const BOX_ID = z.string().regex(/^[A-Za-z]\w{0,30}$/);
 
 /** 10 characters from a 31-letter alphabet (no 0/o, 1/l/i): about 50 bits, unguessable. */
 const ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -90,15 +94,26 @@ export const SharedFlowSchema = z.object({
   theme: z.enum(SHARED_THEMES).optional(),
   /** Box id in the chart (A, B, ...) → pen colour. Boxes not listed use white. */
   colors: z
-    .record(z.string().regex(/^[A-Za-z]\w{0,30}$/), z.enum(SHARED_PENS))
+    .record(BOX_ID, z.enum(SHARED_PENS))
     .refine((r) => Object.keys(r).length <= SHARED_LIMITS.maxColors, {
       message: `Colour at most ${SHARED_LIMITS.maxColors} boxes.`,
     })
     .optional(),
-  /** Box ids to fill with hand-drawn hatching in the box's own pen colour. */
+  /**
+   * Box id → background: a solid pastel (like Excalidraw's own background
+   * swatches, with dark text) or "hatch" (hand-drawn lines in the box's pen).
+   * A plain list of ids, from the first version, means hatch.
+   */
   fills: z
-    .array(z.string().regex(/^[A-Za-z]\w{0,30}$/))
-    .max(SHARED_LIMITS.maxColors)
+    .union([
+      z
+        .array(BOX_ID)
+        .transform((ids) => Object.fromEntries(ids.map((id) => [id, 'hatch' as const]))),
+      z.record(BOX_ID, z.enum(SHARED_FILLS)),
+    ])
+    .refine((r) => Object.keys(r).length <= SHARED_LIMITS.maxColors, {
+      message: `Fill at most ${SHARED_LIMITS.maxColors} boxes.`,
+    })
     .optional(),
 });
 export type SharedFlowInput = z.input<typeof SharedFlowSchema>;

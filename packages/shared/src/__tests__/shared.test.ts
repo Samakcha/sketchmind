@@ -72,7 +72,13 @@ describe('board style', () => {
   });
   it('accepts boxes to fill', () => {
     const base = { title: 'x', steps: ['a'], mermaid: chart };
-    expect(SharedFlowSchema.parse({ ...base, fills: ['B'] }).fills).toEqual(['B']);
+    expect(SharedFlowSchema.parse({ ...base, fills: { B: 'yellow', C: 'hatch' } }).fills).toEqual({
+      B: 'yellow',
+      C: 'hatch',
+    });
+    // The first version sent a list of ids to hatch.
+    expect(SharedFlowSchema.parse({ ...base, fills: ['B'] }).fills).toEqual({ B: 'hatch' });
+    expect(SharedFlowSchema.safeParse({ ...base, fills: { B: 'purple' } }).success).toBe(false);
     expect(SharedFlowSchema.safeParse({ ...base, fills: ['<b>'] }).success).toBe(false);
   });
   it('refuses colours outside the pens', () => {

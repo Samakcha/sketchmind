@@ -182,13 +182,13 @@ describe('GET /api/boards/:id', () => {
     const { app } = setup();
     const r = await legacy(app, 'tools/call', {
       name: 'create_flow_board',
-      arguments: { ...args, theme: 'black', colors: { B: 'orange' }, fills: ['B'] },
+      arguments: { ...args, theme: 'black', colors: { B: 'orange' }, fills: { B: 'yellow' } },
     });
     const res = await app.request(`/api/boards/${r.body.result.structuredContent.id}`);
     expect(await res.json()).toMatchObject({
       theme: 'black',
       colors: { B: 'orange' },
-      fills: ['B'],
+      fills: { B: 'yellow' },
     });
   });
 
