@@ -9,25 +9,62 @@ import { FONT, layoutMindMap, type MapNode } from './mindMapLayout';
 type Skeleton = Parameters<typeof convertToExcalidrawElements>[0];
 type SkeletonEl = NonNullable<Skeleton>[number];
 
-/** Text size of every label, measured by Excalidraw itself so boxes fit. */
+/** Rough text size, for when the browser's own measurement can't be trusted. */
+function estimate(text: string, fontSize: number) {
+  const lines = text.split('\n');
+  const longest = Math.max(...lines.map((l) => l.length), 1);
+  return { w: longest * fontSize * 0.6, h: lines.length * fontSize * 1.25 };
+}
+
+/**
+ * Text size of every label, measured by Excalidraw itself so boxes fit. A
+ * size that is missing, zero or far off a rough estimate is replaced by the
+ * estimate, so one bad measurement can't throw the whole map off the board.
+ */
 function measure(labels: { text: string; fontSize: number }[]) {
   const els = convertToExcalidrawElements(
     labels.map((l, i) => ({ type: 'text' as const, x: 0, y: i * 100, ...l })),
   );
-  return els.map((el) => ({ w: el.width, h: el.height }));
+  return labels.map((l, i) => {
+    const guess = estimate(l.text, l.fontSize);
+    const el = els[i];
+    const ok = (v: number | undefined, g: number): v is number =>
+      typeof v === 'number' && Number.isFinite(v) && v > 0 && v < g * 4 + 100;
+    return {
+      w: ok(el?.width, guess.w) ? el.width : guess.w,
+      h: ok(el?.height, guess.h) ? el.height : guess.h,
+    };
+  });
 }
+
+/** Wait (briefly) for Excalidraw's hand-drawn font, so labels are measured in it. */
+async function fontsReady() {
+  if (typeof document === 'undefined' || !document.fonts) return;
+  await Promise.race([
+    Promise.all([document.fonts.load('20px Excalifont'), document.fonts.ready]).catch(() => {}),
+    new Promise((r) => setTimeout(r, 4000)),
+  ]);
+}
+
+const finite = (el: ExcalidrawElement) =>
+  [el.x, el.y, el.width, el.height].every(Number.isFinite) &&
+  Math.abs(el.x) < 1e6 &&
+  Math.abs(el.y) < 1e6 &&
+  el.width < 2e4 &&
+  el.height < 2e4;
 
 /**
  * Draw a mind map on the board as ordinary, editable shapes: an ellipse in the
  * middle, a box per branch in its own pen and fill, smaller boxes for topics
  * and plain text for details, joined by curved lines in the branch's pen.
  */
-export function drawMindMap(
+export async function drawMindMap(
   api: ExcalidrawAPI,
   map: SharedMindMap,
   title: string,
   theme: BoardTheme,
 ) {
+  await fontsReady();
   const { nodes } = layoutMindMap(map, measure);
   const ink = THEMES[theme].defaultPen.hex;
   const branchPen = (i: number) => penHex(map.branches[i]?.color, theme);
@@ -108,6 +145,11 @@ export function drawMindMap(
     ...el,
     roughness: 1,
   })) as ExcalidrawElement[];
-  placeWithTitle(api, drawn, title, ink, 'center');
-  return true;
+  // Never put something broken on the board: the caller shows the outline as a note instead.
+  const bad = drawn.filter((el) => !finite(el));
+  if (bad.length) {
+    console.warn('[sketchmind] mind map not drawn, bad shapes:', bad.slice(0, 5));
+    return false;
+  }
+  return placeWithTitle(api, drawn, title, ink, 'center');
 }

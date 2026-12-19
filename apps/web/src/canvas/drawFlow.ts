@@ -102,8 +102,7 @@ export async function drawFlow(
     ...el,
     roughness: 1,
   })) as ExcalidrawElement[];
-  placeWithTitle(api, flow, title, ink);
-  return true;
+  return placeWithTitle(api, flow, title, ink);
 }
 
 /**
@@ -146,6 +145,10 @@ export function placeWithTitle(
   const spot = findFreeSpot(taken, { width: gx2 - gx, height: gy2 - gy }, start, { gap: 60 });
   const dx = spot.x - gx;
   const dy = spot.y - gy;
+  if (![gx, gy, gx2, gy2, dx, dy].every(Number.isFinite)) {
+    console.warn('[sketchmind] drawing not placed, bad bounds:', { gx, gy, gx2, gy2, dx, dy });
+    return false;
+  }
   const placed = group.map((el) => ({ ...el, x: el.x + dx, y: el.y + dy }));
 
   api.updateScene({
@@ -154,4 +157,16 @@ export function placeWithTitle(
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
   api.scrollToContent(placed, { fitToViewport: true, viewportZoomFactor: 0.75, animate: true });
+  console.info(
+    '[sketchmind] drew',
+    placed.length,
+    'shapes at',
+    Math.round(spot.x),
+    Math.round(spot.y),
+    'size',
+    Math.round(gx2 - gx),
+    'x',
+    Math.round(gy2 - gy),
+  );
+  return true;
 }
