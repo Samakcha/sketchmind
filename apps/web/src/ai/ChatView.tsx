@@ -18,6 +18,12 @@ interface Props {
   onClear: () => void;
   onFocus: (refs: Record<string, string>, shortIds: string[]) => void;
   onInsert: (text: string) => void;
+  /** Built-in memory is on. */
+  memoryOn: boolean;
+  /** Undo a memory an answer added. */
+  onForget: (turnId: string, memoryId: string) => void;
+  /** Settings → About you. */
+  onManageMemory: () => void;
 }
 
 const STARTERS = [
@@ -207,6 +213,12 @@ export function ChatView(props: Props) {
             </button>
           )}
         </div>
+        <p className="sm-memory-note">
+          {props.memoryOn ? 'Remembers useful things you share. ' : 'Memory is off. '}
+          <button type="button" className="sm-link" onClick={props.onManageMemory}>
+            {props.memoryOn ? 'Manage' : 'Turn on'}
+          </button>
+        </p>
       </div>
     </div>
   );
@@ -225,7 +237,13 @@ function UserTurn({ turn }: { turn: ChatTurn }) {
   );
 }
 
-function AssistantTurn({ turn, showProvider, onFocus, onInsert }: { turn: ChatTurn } & Props) {
+function AssistantTurn({
+  turn,
+  showProvider,
+  onFocus,
+  onInsert,
+  onForget,
+}: { turn: ChatTurn } & Props) {
   const [copied, setCopied] = useState(false);
   const refs = turn.refs ?? {};
   const typed = useTypewriter(turn.content, !!turn.status);
@@ -255,6 +273,27 @@ function AssistantTurn({ turn, showProvider, onFocus, onInsert }: { turn: ChatTu
         </div>
       )}
       {turn.error && !typed.typing && <ErrorBox error={turn.error} />}
+      {!working &&
+        turn.remembered?.map((m) => (
+          <div key={m.id} className="sm-remembered">
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden>
+              <path
+                d="M3.5 8.5l3 3 6-7"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="min-w-0 flex-1">
+              Remembered: <span className="sm-remembered-text">{m.text}</span>
+            </span>
+            <button type="button" className="sm-link" onClick={() => onForget(turn.id, m.id)}>
+              Undo
+            </button>
+          </div>
+        ))}
       {!working && turn.content && (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 dark:text-slate-500">
           {turn.partial && !turn.error && <span>Stopped</span>}

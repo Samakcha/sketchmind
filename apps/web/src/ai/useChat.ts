@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CHAT_LIMITS,
+  extractMemories,
   type BoardGraph,
   type ChatMessage,
   type PresetMode,
 } from '@sketchmind/shared';
 import { loadChat, newBoardId, saveChat, type StoredChatMessage } from '../boards/db';
+import { memoryStore } from '../memory/store';
+import { getPrefs } from '../prefs';
 import { AIRequestError, streamChat } from './client';
 
 export interface ChatTurn extends StoredChatMessage {
@@ -49,6 +52,11 @@ const forStorage = (turns: ChatTurn[]): StoredChatMessage[] =>
     .filter((t) => t.role === 'user' || t.content.trim())
     .map(({ status: _s, error: _e, ...t }) => t);
 
+export interface SendOptions {
+  /** The answer is a summary of the whole board: remember it as this board's summary. */
+  boardSummary?: boolean;
+}
+
 /** The assistant conversation for one board, kept in IndexedDB with the board. */
 export function useChat(boardId: string) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
@@ -88,7 +96,13 @@ export function useChat(boardId: string) {
   }, [boardId]);
 
   const send = useCallback(
-    async (question: string, graph: BoardGraph, mode: PresetMode, boardName?: string) => {
+    async (
+      question: string,
+      graph: BoardGraph,
+      mode: PresetMode,
+      boardName?: string,
+      opts: SendOptions = {},
+    ) => {
       const text = question.trim().slice(0, MAX_QUESTION_CHARS);
       if (!text) return;
       abortRef.current?.abort();
@@ -119,6 +133,11 @@ export function useChat(boardId: string) {
       const history = toHistory([...turnsRef.current, user]);
       commit((t) => [...t, user, answer], true);
 
+      // Built-in memory: send what's relevant, and let the AI mark new things to keep.
+      const memoryOn = getPrefs().memoryOn;
+      const memories = memoryOn ? await memoryStore.relevant(text, boardId).catch(() => []) : [];
+      let raw = '';
+
       const patch = (
         p: Partial<ChatTurn> | ((t: ChatTurn) => Partial<ChatTurn>),
         persist = false,
@@ -133,19 +152,36 @@ export function useChat(boardId: string) {
 
       try {
         await streamChat(
-          { mode, graph, messages: history, ...(boardName ? { boardName } : {}) },
+          {
+            mode,
+            graph,
+            messages: history,
+            ...(boardName ? { boardName } : {}),
+            ...(memories.length ? { memories } : {}),
+            remember: memoryOn,
+          },
           {
             onMeta: (m) => patch({ provider: m.provider, ...(m.model ? { model: m.model } : {}) }),
             onDelta: (d) => {
-              if (abortRef.current === controller)
-                patch((t) => ({ status: 'streaming', content: t.content + d }));
+              if (abortRef.current !== controller) return;
+              raw += d;
+              const { clean } = extractMemories(raw);
+              patch({ status: 'streaming', content: clean });
             },
           },
           controller.signal,
         );
         if (abortRef.current === controller) {
           abortRef.current = null;
-          patch({ status: undefined }, true);
+          const { clean, facts } = extractMemories(raw);
+          patch({ status: undefined, content: clean }, true);
+          if (memoryOn) {
+            const added = await memoryStore.addFacts(facts).catch(() => []);
+            if (added.length)
+              patch({ remembered: added.map((m) => ({ id: m.id, text: m.text })) }, true);
+            if (opts.boardSummary && clean)
+              void memoryStore.setBoardSummary(boardId, boardName ?? '', clean).catch(() => {});
+          }
         }
       } catch (e) {
         if (controller.signal.aborted) return;
@@ -162,6 +198,23 @@ export function useChat(boardId: string) {
             : { code: 'unknown', message: 'Something went wrong. Try again.' };
         patch((t) => ({ status: undefined, error, partial: !!t.content }), true);
       }
+    },
+    [commit, boardId],
+  );
+
+  /** Forget a memory an answer added ("Remembered: … · Undo"). */
+  const forget = useCallback(
+    (turnId: string, memoryId: string) => {
+      void memoryStore.remove(memoryId);
+      commit(
+        (all) =>
+          all.map((t) =>
+            t.id === turnId
+              ? { ...t, remembered: t.remembered?.filter((m) => m.id !== memoryId) }
+              : t,
+          ),
+        true,
+      );
     },
     [commit],
   );
@@ -186,5 +239,5 @@ export function useChat(boardId: string) {
   }, [commit]);
 
   const busy = turns.some((t) => t.status);
-  return { turns, loaded, busy, send, cancel, clear };
+  return { turns, loaded, busy, send, cancel, clear, forget };
 }

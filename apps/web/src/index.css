@@ -1640,3 +1640,67 @@ html.sm-grabbing * {
   font-size: 12px;
   color: var(--sm-muted);
 }
+
+/* ── Memory ──────────────────────────────────────────────────────────────── */
+.sm-memory-note {
+  margin: 6px 4px 0 !important;
+  font-size: 10.5px;
+  color: var(--sm-muted);
+  opacity: 0.85;
+}
+.sm-remembered {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--sm-muted);
+  background: rgb(22 163 74 / 0.08);
+}
+.sm-remembered svg {
+  flex: none;
+  color: #16a34a;
+}
+.sm-remembered-text {
+  color: var(--sm-fg);
+}
+.sm-memory-empty {
+  margin-top: 10px !important;
+  font-size: 12px;
+  color: var(--sm-muted);
+}
+.sm-memory-list {
+  margin-top: 10px;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--sm-line);
+  border-radius: 10px;
+  padding: 6px 4px 6px 10px;
+}
+.sm-memory-group {
+  margin: 6px 0 2px !important;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sm-muted);
+}
+.sm-memory-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.sm-memory-item .sm-icon-btn {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+.sm-memory-item .sm-icon-btn:hover {
+  opacity: 1;
+}

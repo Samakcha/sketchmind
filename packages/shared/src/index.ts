@@ -5,3 +5,4 @@ export { cheapGapChecks, mergeIssues } from './graph/gapChecks';
 export * from './schemas';
 export * from './sse';
 export * from './constants';
+export * from './memory';

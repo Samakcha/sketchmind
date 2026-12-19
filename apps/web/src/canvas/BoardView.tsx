@@ -27,7 +27,8 @@ import type {
   ExcalidrawInitialDataState,
   NormalizedZoomValue,
 } from '@excalidraw/excalidraw/types';
-import type { AIAction } from '@sketchmind/shared';
+import { parseBrief, type AIAction } from '@sketchmind/shared';
+import { memoryStore } from '../memory/store';
 import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
 import { useAI } from '../ai/useAI';
 import { useChat } from '../ai/useChat';
@@ -40,7 +41,7 @@ import {
   setBoardTheme,
   type Board,
 } from '../boards/db';
-import { setPrefs, usePrefs } from '../prefs';
+import { getPrefs, setPrefs, usePrefs } from '../prefs';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { keepOnTheme, snapToPen, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
 import {
@@ -617,6 +618,24 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     [api, chat, prefs.mode, name],
   );
 
+  // Built-in memory: a finished summary of the whole board is remembered as that
+  // board's summary, so the AI can recall it from other boards and chats.
+  const rememberSummary = useCallback(
+    (text: string) => {
+      if (!text.trim() || !getPrefs().memoryOn || !persisted.current) return;
+      void memoryStore.setBoardSummary(board.id, name, text).catch(() => {});
+    },
+    [board.id, name],
+  );
+  useEffect(() => {
+    if (brief.run?.status === 'done') rememberSummary(parseBrief(brief.run.text).text);
+  }, [brief.run, rememberSummary]);
+  useEffect(() => {
+    const r = ai.run;
+    if (r?.status === 'done' && r.action === 'summarize' && r.graph.wholeBoard)
+      rememberSummary(r.text);
+  }, [ai.run, rememberSummary]);
+
   // Reopening the summary on an unchanged board shows the last one instead of asking again.
   const lastBrief = useRef('');
   const runBrief = useCallback(() => {
@@ -639,6 +658,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       captureWholeBoard(api),
       prefs.mode,
       name,
+      { boardSummary: true },
     );
   }, [api, chat, prefs.mode, name]);
 
@@ -725,7 +745,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
     },
     {
       label: 'Settings',
-      hint: 'Your name, mode and privacy',
+      hint: 'Your name, memory and privacy',
       icon: 'settings',
       onSelect: () => setSettingsOpen(true),
     },
@@ -1000,6 +1020,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           tab={prefs.panelTab}
           onTab={(panelTab) => setPrefs({ panelTab })}
           chat={chat}
+          memoryOn={prefs.memoryOn}
           onAsk={ask}
         />
       </div>

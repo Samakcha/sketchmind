@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { NODE_KINDS } from '../graph/types';
+import { MEMORY_LIMITS } from '../memory';
 
 export const AI_ACTIONS = ['summarize', 'explain', 'find_gaps', 'brief'] as const;
 export type AIAction = (typeof AI_ACTIONS)[number];
@@ -98,6 +99,13 @@ export const ChatRequestSchema = z.object({
     .max(CHAT_LIMITS.maxMessages)
     .refine((m) => m[m.length - 1]?.role === 'user', 'The last message must be from the user.'),
   boardName: z.string().max(CHAT_LIMITS.maxBoardName).optional(),
+  /** What the AI remembers about the user that may help with this question. */
+  memories: z
+    .array(z.string().min(1).max(MEMORY_LIMITS.maxChars))
+    .max(MEMORY_LIMITS.maxSent)
+    .optional(),
+  /** Memory is on: the AI may mark new things to remember. */
+  remember: z.boolean().optional(),
 });
 export type ChatRequest = z.input<typeof ChatRequestSchema>;
 

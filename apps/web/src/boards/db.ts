@@ -40,6 +40,22 @@ export interface StoredChatMessage {
   model?: string;
   /** The answer was stopped or failed part way. */
   partial?: boolean;
+  /** Assistant turns: memories this answer added (shown as "Remembered" with Undo). */
+  remembered?: { id: string; text: string }[];
+}
+
+/**
+ * Something the AI remembers about the user, kept only in this browser.
+ * - fact: something the user said about themselves, their work or preferences.
+ * - board: the latest summary of one of their boards.
+ */
+export interface Memory {
+  id: string;
+  kind: 'fact' | 'board';
+  text: string;
+  boardId?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface BoardChat {
@@ -51,11 +67,17 @@ export interface BoardChat {
 class SketchmindDB extends Dexie {
   boards!: EntityTable<Board, 'id'>;
   chats!: EntityTable<BoardChat, 'boardId'>;
+  memories!: EntityTable<Memory, 'id'>;
 
   constructor() {
     super('sketchmind');
     this.version(1).stores({ boards: '&id, updatedAt' });
     this.version(2).stores({ boards: '&id, updatedAt', chats: '&boardId' });
+    this.version(3).stores({
+      boards: '&id, updatedAt',
+      chats: '&boardId',
+      memories: '&id, kind, boardId, updatedAt',
+    });
   }
 }
 
@@ -104,9 +126,10 @@ export const renameBoard = (id: string, name: string) =>
   db.boards.update(id, { name: name.trim() || 'Untitled board', updatedAt: Date.now() });
 
 export const deleteBoard = (id: string) =>
-  db.transaction('rw', db.boards, db.chats, async () => {
+  db.transaction('rw', db.boards, db.chats, db.memories, async () => {
     await db.boards.delete(id);
     await db.chats.delete(id);
+    await db.memories.where('boardId').equals(id).delete();
   });
 
 export const loadChat = async (boardId: string) => (await db.chats.get(boardId))?.messages ?? [];

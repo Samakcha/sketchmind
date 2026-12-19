@@ -261,7 +261,7 @@ export function createApp({ config, providers, getIp, log = console.log }: AppDe
     if (!parsed.success) {
       return c.json(errorBody('bad_request', 'Request did not match the expected shape.'), 400);
     }
-    const { mode, graph, messages, boardName } = parsed.data;
+    const { mode, graph, messages, boardName, memories, remember } = parsed.data;
 
     let graphText = '(The board is empty. Nothing has been drawn yet.)';
     if (!isEmpty(graph)) {
@@ -273,7 +273,14 @@ export function createApp({ config, providers, getIp, log = console.log }: AppDe
     if (blocked) return blocked;
 
     const req = {
-      system: chatSystem({ graphText, mode, wholeBoard: graph.wholeBoard, boardName }),
+      system: chatSystem({
+        graphText,
+        mode,
+        wholeBoard: graph.wholeBoard,
+        boardName,
+        memories,
+        remember,
+      }),
       messages: trimHistory(messages, CHAT_HISTORY_CHARS),
       signal: c.req.raw.signal,
     };

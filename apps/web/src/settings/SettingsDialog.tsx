@@ -3,6 +3,7 @@ import { PRESET_MODES, type PresetMode } from '@sketchmind/shared';
 import { APP_NAME } from '../config';
 import { setPrefs, usePrefs } from '../prefs';
 import { ModalBackdrop, ModalPanel } from '../ui/motion';
+import { AboutYou } from './AboutYou';
 
 const MODES: Record<PresetMode, { label: string; hint: string }> = {
   general: { label: 'General', hint: 'Balanced answers for any board.' },
@@ -82,13 +83,16 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           Show which AI provider answered
         </label>
 
+        <AboutYou />
+
         <div className="mt-5 rounded-lg bg-black/5 p-3 text-[12px] leading-relaxed dark:bg-white/5">
           <p className="font-semibold">About {APP_NAME} and your data</p>
           <p className="mt-1">
             Your boards are saved only in this browser (IndexedDB). When you use an AI action, the
             text and structure of what you selected is sent to a third-party AI provider (Google
             Gemini, Groq or OpenRouter) through the {APP_NAME} server. Free tiers of these providers
-            may use that data to improve their models, so avoid sending anything sensitive.
+            may use that data to improve their models, so avoid sending anything sensitive. With
+            memory on, a few relevant memories are sent along with your chat questions.
           </p>
         </div>
       </ModalPanel>

@@ -35,7 +35,9 @@ interface Props {
     busy: boolean;
     cancel: () => void;
     clear: () => void;
+    forget: (turnId: string, memoryId: string) => void;
   };
+  memoryOn: boolean;
   onAsk: (question: string) => void;
 }
 
@@ -197,6 +199,9 @@ export function AIPanel(props: Props) {
                 onClear={chat.clear}
                 onFocus={props.onFocus}
                 onInsert={props.onInsert}
+                memoryOn={props.memoryOn}
+                onForget={chat.forget}
+                onManageMemory={props.onOpenSettings}
               />
             ) : (
               <div className="flex-1 overflow-y-auto px-4 py-3">

@@ -11,6 +11,8 @@ export interface Prefs {
   panelTab: 'actions' | 'chat';
   /** Grid lines on the board (the rulers always show). */
   showGrid: boolean;
+  /** Built-in memory: the AI remembers useful things across boards and chats. */
+  memoryOn: boolean;
 }
 
 const KEY = 'sketchmind:prefs';
@@ -22,6 +24,7 @@ const DEFAULTS: Prefs = {
   showProvider: true,
   panelTab: 'actions',
   showGrid: true,
+  memoryOn: true,
 };
 
 function read(): Prefs {
@@ -48,6 +51,8 @@ export function setPrefs(patch: Partial<Prefs>) {
   }
   listeners.forEach((l) => l());
 }
+
+export const getPrefs = () => current;
 
 export function usePrefs(): Prefs {
   return useSyncExternalStore(

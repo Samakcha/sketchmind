@@ -73,6 +73,29 @@ describe('POST /api/chat', () => {
     expect(req.system).toContain('whole board');
   });
 
+  it('sends what the AI remembers, and asks for new memories only when memory is on', async () => {
+    const { call, provider } = setup();
+    await call({
+      graph,
+      messages: [ask('Hi')],
+      memories: ['Sam earns in USD, spends in INR'],
+      remember: true,
+    });
+    const sys = provider.calls[0]!.system;
+    expect(sys).toContain('- Sam earns in USD, spends in INR');
+    expect(sys).toContain('[[remember:');
+
+    await call({ graph, messages: [ask('Hi')] });
+    expect(provider.calls[1]!.system).not.toContain('[[remember:');
+    expect(provider.calls[1]!.system).not.toContain('WHAT YOU REMEMBER');
+  });
+
+  it('refuses too many memories', async () => {
+    const { call } = setup();
+    const res = await call({ graph, messages: [ask('Hi')], memories: Array(13).fill('x') });
+    expect(res.status).toBe(400);
+  });
+
   it('answers on an empty board instead of refusing', async () => {
     const { call, provider } = setup();
     const res = await call({ graph: empty, messages: [ask('Hi')] });
