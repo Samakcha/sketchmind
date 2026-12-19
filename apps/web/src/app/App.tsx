@@ -78,13 +78,13 @@ export function App() {
     );
   }
   if (shared.status === 'ready') {
-    const { board: sharedBoard, flow, shareId } = shared;
+    const { board: sharedBoard, shared: initialBoard, shareId } = shared;
     return (
       <PageFade key={sharedBoard.id}>
         <BoardView
           board={sharedBoard}
           isDraft
-          initialFlow={flow}
+          initialBoard={initialBoard}
           onCreated={(id) => {
             rememberShared(shareId, id);
             window.history.replaceState(null, '', `/#/b/${id}`);

@@ -109,7 +109,7 @@ describe('MCP, 2025-era clients', () => {
     const { url, id } = r.body.result.structuredContent;
     expect(id).toMatch(SHARE_ID_RE);
     expect(url).toBe(`https://sm.example/b/${id}`);
-    expect(r.body.result.content[0].text).toContain(url);
+    expect(r.body.result.content[0]!.text).toContain(url);
     const saved = await boards.get(id);
     expect(saved?.title).toBe('Hostel textbook swap');
 
@@ -125,7 +125,50 @@ describe('MCP, 2025-era clients', () => {
       arguments: { ...args, mermaid: `${chart}\n  click A "https://x.example"` },
     });
     expect(r.body.result.isError).toBe(true);
-    expect(r.body.result.content[0].text).toMatch(/click/);
+    expect(r.body.result.content[0]!.text).toMatch(/click/);
+  });
+});
+
+describe('mind maps', () => {
+  const map = {
+    title: 'Photosynthesis',
+    center: 'Photosynthesis',
+    branches: [
+      { label: 'Inputs', fill: 'green', topics: [{ label: 'Sunlight' }, { label: 'Water' }] },
+      {
+        label: 'Outputs',
+        color: 'orange',
+        topics: [{ label: 'Glucose', details: ['Stored as starch'] }],
+      },
+    ],
+  };
+
+  it('lists both tools', async () => {
+    const { app } = setup();
+    const list = await legacy(app, 'tools/list');
+    const names = (list.body.result as unknown as { tools: { name: string }[] }).tools.map(
+      (t) => t.name,
+    );
+    expect(names).toEqual(['create_flow_board', 'create_mind_map']);
+  });
+
+  it('stores a mind map and returns its link', async () => {
+    const { app } = setup();
+    const r = await legacy(app, 'tools/call', { name: 'create_mind_map', arguments: map });
+    expect(r.body.result.isError).toBeFalsy();
+    expect(r.body.result.content[0]!.text).toContain('mind map');
+    const res = await app.request(`/api/boards/${r.body.result.structuredContent.id}`);
+    expect(await res.json()).toMatchObject({ kind: 'mindmap', center: 'Photosynthesis' });
+  });
+
+  it('explains what to fix', async () => {
+    const { app } = setup();
+    const r = await legacy(app, 'tools/call', {
+      name: 'create_mind_map',
+      arguments: { ...map, branches: [] },
+    });
+    expect(r.body.result.isError).toBe(true);
+    expect(r.body.result.content[0]!.text).toMatch(/branches/);
   });
 });
 
@@ -149,7 +192,7 @@ describe('MCP, 2026-07-28 clients', () => {
     await modern(app, 'tools/call', { name: 'create_flow_board', arguments: args });
     const r = await modern(app, 'tools/call', { name: 'create_flow_board', arguments: args });
     expect(r.body.result.isError).toBe(true);
-    expect(r.body.result.content[0].text).toMatch(/Try again/);
+    expect(r.body.result.content[0]!.text).toMatch(/Try again/);
   });
 });
 

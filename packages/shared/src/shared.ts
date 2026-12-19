@@ -38,15 +38,20 @@ const ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const ID_LENGTH = 10;
 export const SHARE_ID_RE = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
 
+/** Web Crypto, present in browsers, Workers and Node 20+ (the shared package has no DOM types). */
+const webCrypto = (
+  globalThis as unknown as { crypto: { getRandomValues<T extends Uint8Array>(a: T): T } }
+).crypto;
+
 export function newShareId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
+  const bytes = webCrypto.getRandomValues(new Uint8Array(ID_LENGTH));
   // 248 is the largest multiple of 31 below 256; skipping above it keeps every letter equally likely.
   let id = '';
   while (id.length < ID_LENGTH) {
     for (const b of bytes) {
       if (b < 248 && id.length < ID_LENGTH) id += ID_ALPHABET[b % ID_ALPHABET.length];
     }
-    crypto.getRandomValues(bytes);
+    webCrypto.getRandomValues(bytes);
   }
   return id;
 }
@@ -119,13 +124,98 @@ export const SharedFlowSchema = z.object({
 export type SharedFlowInput = z.input<typeof SharedFlowSchema>;
 export type SharedFlow = z.output<typeof SharedFlowSchema>;
 
-/** What the server stores and GET /api/boards/:id returns. */
-export interface SharedBoard extends SharedFlow {
+export const MINDMAP_LIMITS = {
+  maxLabel: 60,
+  maxCenter: 80,
+  maxBranches: 8,
+  maxTopics: 8,
+  maxDetails: 6,
+  /** Every label on the map, centre included. */
+  maxNodes: 80,
+} as const;
+
+const node = (label: number) => line(label);
+
+/**
+ * A mind map: one central idea, branches around it, topics under each branch
+ * and short details under each topic. Three fixed levels keep it readable
+ * (and simple for assistants to fill in).
+ */
+export const SharedMindMapSchema = z
+  .object({
+    title: line(SHARED_LIMITS.maxTitle),
+    summary: line(SHARED_LIMITS.maxSummary).optional(),
+    center: node(MINDMAP_LIMITS.maxCenter),
+    theme: z.enum(SHARED_THEMES).optional(),
+    branches: z
+      .array(
+        z.object({
+          label: node(MINDMAP_LIMITS.maxLabel),
+          color: z.enum(SHARED_PENS).optional(),
+          fill: z.enum(SHARED_FILLS).optional(),
+          topics: z
+            .array(
+              z.object({
+                label: node(MINDMAP_LIMITS.maxLabel),
+                details: z
+                  .array(node(MINDMAP_LIMITS.maxLabel))
+                  .max(MINDMAP_LIMITS.maxDetails)
+                  .optional(),
+              }),
+            )
+            .max(MINDMAP_LIMITS.maxTopics)
+            .optional(),
+        }),
+      )
+      .min(1)
+      .max(MINDMAP_LIMITS.maxBranches),
+  })
+  .refine((m) => mindMapSize(m) <= MINDMAP_LIMITS.maxNodes, {
+    message: `Keep the mind map to at most ${MINDMAP_LIMITS.maxNodes} labels in all.`,
+  });
+export type SharedMindMap = z.output<typeof SharedMindMapSchema>;
+export type MindMapBranch = SharedMindMap['branches'][number];
+
+/** How many labels a mind map has, centre included. */
+export function mindMapSize(m: { branches: { topics?: { details?: unknown[] }[] }[] }): number {
+  let n = 1;
+  for (const b of m.branches) {
+    n += 1;
+    for (const t of b.topics ?? []) n += 1 + (t.details?.length ?? 0);
+  }
+  return n;
+}
+
+/** What the server stores and GET /api/boards/:id returns. Boards without a kind are flows. */
+export type SharedBoard = (
+  (SharedFlow & { kind?: 'flow' }) | (SharedMindMap & { kind: 'mindmap' })
+) & {
   id: string;
   createdAt: number;
   /** Last time opening the link restarted its clock. */
   refreshedAt?: number;
+};
+
+/** The mind map as a Markdown outline, for the chat. */
+export function mindMapToMarkdown(
+  m: Pick<SharedMindMap, 'title' | 'summary' | 'center' | 'branches'>,
+) {
+  const lines = [`# ${m.title}`];
+  if (m.summary) lines.push('', m.summary);
+  lines.push('', `**${m.center}**`, '');
+  for (const b of m.branches) {
+    lines.push(`- **${b.label}**`);
+    for (const t of b.topics ?? []) {
+      lines.push(`  - ${t.label}`);
+      for (const d of t.details ?? []) lines.push(`    - ${d}`);
+    }
+  }
+  return lines.join('\n');
 }
+
+/** Chat text for any shared board. */
+export const sharedBoardText = (b: SharedBoard) =>
+  b.kind === 'mindmap' ? mindMapToMarkdown(b) : sharedToMarkdown(b);
 
 /** The title and steps as Markdown, the same shape as Idea → flow's plan text. */
 export function sharedToMarkdown(b: Pick<SharedFlow, 'title' | 'summary' | 'steps'>): string {

@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react';
-import { SHARE_ID_RE, sharedToMarkdown, type SharedBoard } from '@sketchmind/shared';
+import { SHARE_ID_RE, type SharedBoard } from '@sketchmind/shared';
 import { API_BASE } from '../config';
 import { db, draftBoard, type Board } from '../boards/db';
-
-export interface SharedFlowToDraw {
-  title: string;
-  text: string;
-  mermaid: string;
-  colors?: SharedBoard['colors'];
-  fills?: SharedBoard['fills'];
-}
 
 /**
  * Opening /b/<share id>: a board an AI assistant made through the Sketchmind
@@ -24,7 +16,7 @@ export type SharedLinkState =
       status: 'ready';
       shareId: string;
       board: Board;
-      flow: SharedFlowToDraw;
+      shared: SharedBoard;
     };
 
 const KEY = 'sketchmind:shared';
@@ -90,13 +82,7 @@ export function useSharedLink(): SharedLinkState {
         status: 'ready',
         shareId,
         board: { ...draftBoard(), name: shared.title, theme: shared.theme ?? 'blue' },
-        flow: {
-          title: shared.title,
-          text: sharedToMarkdown(shared),
-          mermaid: shared.mermaid,
-          ...(shared.colors ? { colors: shared.colors } : {}),
-          ...(shared.fills ? { fills: shared.fills } : {}),
-        },
+        shared,
       });
     })();
     return () => {

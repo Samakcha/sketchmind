@@ -20,6 +20,37 @@ const NOTE_INK = '#1e1e1e';
 import { keepOnTheme, PENS, THEMES, type BoardTheme, type PenColor } from '../theme/blueprint';
 
 /**
+ * Outline, text and background for a box drawn in `stroke` with an optional fill.
+ * The board's dark pen (black on blue, blue on black) is hard to read as small
+ * text, so those boxes keep white labels; orange labels stay orange. Hatching is
+ * in the box's own pen with a contrasting label; a pastel box is a sticky note
+ * with dark text, and a dark outline unless it has its own pen.
+ */
+export function boxStyle(stroke: string, fill: SharedFill | undefined, theme: BoardTheme) {
+  const ink = THEMES[theme].defaultPen.hex;
+  const dark = THEMES[theme].pens.find((p) => p.id === 'black' || p.id === 'blue')!.hex;
+  if (fill === 'hatch')
+    return {
+      stroke,
+      text: stroke === ink ? dark : ink,
+      backgroundColor: stroke,
+      fillStyle: 'hachure' as const,
+    };
+  if (fill)
+    return {
+      stroke: stroke === ink ? NOTE_INK : stroke,
+      text: NOTE_INK,
+      backgroundColor: PASTELS[fill],
+      fillStyle: 'solid' as const,
+    };
+  return { stroke, text: stroke === dark ? ink : stroke, backgroundColor: 'transparent' };
+}
+
+/** A pen name as this board's colour (black and blue swap to suit the board). */
+export const penHex = (pen: PenColor['id'] | undefined, theme: BoardTheme) =>
+  pen ? keepOnTheme(PENS[pen].hex, theme) : THEMES[theme].defaultPen.hex;
+
+/**
  * Draw a Mermaid flowchart on the board as ordinary, editable shapes, in the
  * board's pen colour, with the plan's title above it, in an empty spot next to
  * what's already there. `colors` gives some boxes (by chart id) another pen;
@@ -48,45 +79,51 @@ export async function drawFlow(
   if (!skeleton?.length) return false;
 
   const ink = THEMES[theme].defaultPen.hex;
-  const penOf = (id: string | undefined) => {
-    const pen = id && Object.hasOwn(colors, id) ? PENS[colors[id]!] : undefined;
-    return pen ? keepOnTheme(pen.hex, theme) : ink;
-  };
-  // The board's dark pen (black on blue, blue on black) is hard to read as
-  // small text, so those boxes keep white labels; orange labels stay orange.
-  const dark = THEMES[theme].pens.find((p) => p.id === 'black' || p.id === 'blue')!.hex;
+  const penOf = (id: string | undefined) =>
+    penHex(id && Object.hasOwn(colors, id) ? colors[id] : undefined, theme);
   // Colour before converting: the skeleton still has the chart's box ids.
   const coloured = skeleton.map((el) => {
-    let stroke = el.type === 'arrow' ? ink : penOf(el.id);
-    const kind = el.type !== 'arrow' && el.id ? fills[el.id] : undefined;
-    let text = stroke === dark ? ink : stroke;
-    let fill: { backgroundColor: string; fillStyle?: 'hachure' | 'solid' } = {
-      backgroundColor: 'transparent',
-    };
-    if (kind === 'hatch') {
-      // Lines in the box's own pen; the text takes a contrasting pen to stay readable.
-      fill = { backgroundColor: stroke, fillStyle: 'hachure' };
-      text = stroke === ink ? dark : ink;
-    } else if (kind) {
-      // A pastel sticky-note box: dark text, and a dark outline unless it has its own pen.
-      fill = { backgroundColor: PASTELS[kind], fillStyle: 'solid' };
-      if (stroke === ink) stroke = NOTE_INK;
-      text = NOTE_INK;
+    if (el.type === 'arrow') {
+      const label = el.label ? { label: { ...el.label, strokeColor: ink } } : {};
+      return { ...el, ...label, strokeColor: ink, backgroundColor: 'transparent' } as typeof el;
     }
-    const label = 'label' in el && el.label ? { label: { ...el.label, strokeColor: text } } : {};
-    return { ...el, ...label, ...fill, strokeColor: stroke } as typeof el;
+    const style = boxStyle(penOf(el.id), el.id ? fills[el.id] : undefined, theme);
+    const label =
+      'label' in el && el.label ? { label: { ...el.label, strokeColor: style.text } } : {};
+    return {
+      ...el,
+      ...label,
+      strokeColor: style.stroke,
+      backgroundColor: style.backgroundColor,
+      ...(style.fillStyle ? { fillStyle: style.fillStyle } : {}),
+    } as typeof el;
   });
   const flow = convertToExcalidrawElements(coloured, { regenerateIds: true }).map((el) => ({
     ...el,
     roughness: 1,
   })) as ExcalidrawElement[];
-  const [fx, fy] = getCommonBounds(flow);
+  placeWithTitle(api, flow, title, ink);
+  return true;
+}
+
+/**
+ * Put a drawing on the board with its title above it, next to what's already
+ * there (or in view on an empty board), never on top of it, then show it.
+ */
+export function placeWithTitle(
+  api: ExcalidrawAPI,
+  drawing: ExcalidrawElement[],
+  title: string,
+  ink: string,
+  align: 'left' | 'center' = 'left',
+) {
+  const [fx, fy, fx2] = getCommonBounds(drawing);
   const heading = title.trim()
     ? convertToExcalidrawElements([
         { type: 'text', x: fx, y: fy - 56, text: title.trim(), fontSize: 28, strokeColor: ink },
-      ])
+      ]).map((t) => (align === 'center' ? { ...t, x: (fx + fx2) / 2 - t.width / 2 } : t))
     : [];
-  const group = [...heading, ...flow] as ExcalidrawElement[];
+  const group = [...heading, ...drawing] as ExcalidrawElement[];
   const [gx, gy, gx2, gy2] = getCommonBounds(group);
 
   // Next to what's on the board (or in view on an empty one), never on top of it.
@@ -117,5 +154,4 @@ export async function drawFlow(
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
   api.scrollToContent(placed, { fitToViewport: true, viewportZoomFactor: 0.75, animate: true });
-  return true;
 }

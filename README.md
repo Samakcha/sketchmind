@@ -190,12 +190,20 @@ as Upstash Redis or Cloudflare KV.
 ## Sketchmind MCP: boards from Claude, ChatGPT and others
 
 The server is also an MCP server at `/mcp` (on the live site:
-`https://sketchmind.samakcha.workers.dev/mcp`). It has one tool, `create_flow_board`. An assistant sends a
-title, the next steps and a Mermaid flowchart, and gets back a link like `…/b/x7k2pq9m4t`. Opening the
-link draws the flowchart on a new board (as normal, editable shapes) and puts the steps in the chat. The
-board is copied into that browser; opening the same link again reopens that copy.
+`https://sketchmind.samakcha.workers.dev/mcp`). It has two tools:
 
-- Links are random, 10 characters, and expire after 90 days. Anyone with a link can open a copy.
+- `create_flow_board`: a title, next steps and a Mermaid flowchart, for steps and decisions. Boxes can
+  get a pen colour (white, black/blue, orange) and a background (pastel yellow, green, blue, pink, or
+  hatching).
+- `create_mind_map`: a central idea, branches, topics and details, for brainstorms and revision notes.
+  Each branch can have its own pen and background.
+
+Each returns a link like `…/b/x7k2pq9m4t`. Opening the link draws the board (as normal, editable
+shapes) on a new board and puts the steps or outline in the chat. The board is copied into that
+browser; opening the same link again reopens that copy.
+
+- Links are random, 10 characters, and expire after 90 days without being opened. Anyone with a
+  link can open a copy.
 - Boards are kept in Cloudflare KV (the `BOARDS` binding in `wrangler.jsonc`). The first
   `pnpm run deploy` creates the namespace for you. In `pnpm dev` they're kept in memory.
 - No sign-in, and no AI calls on our side: the assistant writes the plan, Sketchmind only draws it.

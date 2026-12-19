@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   mermaidProblem,
+  mindMapSize,
+  mindMapToMarkdown,
+  SharedMindMapSchema,
   newShareId,
   SHARE_ID_RE,
   SharedFlowSchema,
@@ -93,5 +96,39 @@ describe('sharedToMarkdown', () => {
     expect(
       sharedToMarkdown({ title: 'Plan', summary: 'Start small.', steps: ['1. First', 'Second'] }),
     ).toBe('# Plan\n\nStart small.\n\n## Next steps\n1. First\n2. Second');
+  });
+});
+
+describe('mind maps', () => {
+  const map = {
+    title: 'Photosynthesis',
+    center: 'Photosynthesis',
+    branches: [
+      {
+        label: 'Inputs',
+        color: 'orange',
+        topics: [{ label: 'Sunlight' }, { label: 'Water', details: ['From roots'] }],
+      },
+      { label: 'Outputs', fill: 'yellow', topics: [{ label: 'Glucose' }] },
+    ],
+  };
+  it('validates and counts labels', () => {
+    const r = SharedMindMapSchema.parse(map);
+    expect(mindMapSize(r)).toBe(7);
+  });
+  it('refuses maps that are too big', () => {
+    const big = {
+      ...map,
+      branches: Array.from({ length: 8 }, (_, i) => ({
+        label: `B${i}`,
+        topics: Array.from({ length: 8 }, (_, j) => ({ label: `T${j}`, details: ['a', 'b'] })),
+      })),
+    };
+    expect(SharedMindMapSchema.safeParse(big).success).toBe(false);
+  });
+  it('writes an outline', () => {
+    expect(mindMapToMarkdown(SharedMindMapSchema.parse(map))).toBe(
+      '# Photosynthesis\n\n**Photosynthesis**\n\n- **Inputs**\n  - Sunlight\n  - Water\n    - From roots\n- **Outputs**\n  - Glucose',
+    );
   });
 });
