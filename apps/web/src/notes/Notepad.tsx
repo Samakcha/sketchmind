@@ -1,30 +1,26 @@
 import { forwardRef, useRef } from 'react';
 import { motion } from 'motion/react';
-import {
-  LuChevronLeft,
-  LuChevronRight,
-  LuChevronsLeft,
-  LuGripVertical,
-  LuPlus,
-  LuTrash2,
-} from 'react-icons/lu';
+import { LuChevronLeft, LuChevronRight, LuChevronsLeft, LuPlus, LuTrash2 } from 'react-icons/lu';
 import { NOTE_COLORS, type NoteColor, type NotePage } from '../boards/db';
 import { EASE } from '../ui/motion';
 
 /** Pastel paper per colour, and a shade darker for the back of a page being turned. */
 export const NOTE_PAPER: Record<NoteColor, { paper: string; back: string }> = {
-  yellow: { paper: '#ffec99', back: '#f5dc7a' },
-  green: { paper: '#b2f2bb', back: '#97e2a3' },
-  blue: { paper: '#a5d8ff', back: '#8cc8f5' },
-  pink: { paper: '#ffc9c9', back: '#f5b0b0' },
+  yellow: { paper: '#ffe680', back: '#e9c94f' },
+  green: { paper: '#b2f2bb', back: '#8fd99b' },
+  blue: { paper: '#a5d8ff', back: '#82bff0' },
+  pink: { paper: '#ffc9c9', back: '#f0a5a5' },
 };
 
-export const PAD_W = 260;
+/** The note is square; the tools sit in a column beside it. */
+export const NOTE_SIZE = 240;
+export const PAD_W = NOTE_SIZE + 56;
 
 /**
- * The notepad: a small pad of coloured pages that floats over the board. Drag
- * it by its top bar; hide it with the « button. The ref is the page itself
- * (what flips, crumples and unfolds).
+ * The notepad: a sticky note that floats over the board, with its tools in a
+ * column beside it. Drag it by the note's top (the sticky strip). Click the
+ * curled corner for the next note. The ref is the note itself (what flips,
+ * crumples and unfolds).
  */
 export const Notepad = forwardRef<
   HTMLDivElement,
@@ -32,8 +28,6 @@ export const Notepad = forwardRef<
     pos: { x: number; y: number };
     pages: NotePage[];
     current: number;
-    /** Hide the page's content (a note is unfolding into it). */
-    busy?: boolean;
     onMove: (pos: { x: number; y: number }, done: boolean) => void;
     onHide: () => void;
     onText: (id: string, text: string) => void;
@@ -42,13 +36,14 @@ export const Notepad = forwardRef<
     onAdd: () => void;
     onBin: (id: string) => void;
   }
->(function Notepad(props, pageRef) {
+>(function Notepad(props, noteRef) {
   const { pos, pages, current, onMove } = props;
   const page = pages[current];
+  const color = page?.color ?? 'yellow';
   const drag = useRef<{ dx: number; dy: number } | null>(null);
 
   const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    if (e.button !== 0) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
@@ -67,122 +62,141 @@ export const Notepad = forwardRef<
   return (
     <motion.section
       className="sm-notepad"
-      style={{ left: pos.x, top: pos.y, width: PAD_W }}
-      initial={{ x: -(pos.x + PAD_W + 40), opacity: 0.6 }}
-      animate={{ x: 0, opacity: 1 }}
-      exit={{ x: -(pos.x + PAD_W + 40), opacity: 0.6 }}
-      transition={{ duration: 0.42, ease: EASE }}
+      style={{ left: pos.x, top: pos.y }}
+      initial={{ x: -(pos.x + PAD_W + 40), rotate: -6 }}
+      animate={{ x: 0, rotate: 0 }}
+      exit={{ x: -(pos.x + PAD_W + 40), rotate: -6 }}
+      transition={{ duration: 0.45, ease: EASE }}
       aria-label="Notepad"
       data-notepad
     >
-      <div
-        className="sm-notepad-bar"
-        onPointerDown={startDrag}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        title="Drag to move the notepad"
-      >
-        <LuGripVertical size={14} className="sm-notepad-grip" aria-hidden />
-        <span className="sm-notepad-count">
-          {pages.length ? `${current + 1} / ${pages.length}` : 'Notes'}
-        </span>
-        <button
-          type="button"
-          className="sm-note-btn"
-          onClick={() => props.onGo(current - 1)}
-          disabled={current <= 0}
-          aria-label="Previous note"
-          title="Previous note"
+      <div className="sm-sticky-shadow">
+        <div
+          ref={noteRef}
+          className="sm-sticky"
+          data-note-page
+          style={{
+            ['--paper' as string]: NOTE_PAPER[color].paper,
+            ['--back' as string]: NOTE_PAPER[color].back,
+          }}
         >
-          <LuChevronLeft size={16} aria-hidden />
-        </button>
+          <div
+            className="sm-sticky-glue"
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            title="Drag to move the note"
+          />
+          {page ? (
+            <textarea
+              key={page.id}
+              className="sm-note-text"
+              value={page.text}
+              placeholder="Write a note…"
+              onChange={(e) => props.onText(page.id, e.target.value)}
+              aria-label={`Note ${current + 1} of ${pages.length}`}
+            />
+          ) : (
+            <button type="button" className="sm-note-empty" onClick={props.onAdd}>
+              No notes yet.
+              <br />
+              <span>Start one</span>
+            </button>
+          )}
+          {pages.length > 1 && (
+            <div className="sm-sticky-pager">
+              <button
+                type="button"
+                onClick={() => props.onGo(current - 1)}
+                disabled={current <= 0}
+                aria-label="Previous note"
+                title="Previous note"
+              >
+                <LuChevronLeft size={15} aria-hidden />
+              </button>
+              <span>
+                {current + 1} / {pages.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => props.onGo(current + 1)}
+                disabled={current >= pages.length - 1}
+                aria-label="Next note"
+                title="Next note"
+              >
+                <LuChevronRight size={15} aria-hidden />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="sm-sticky-curl"
+            onClick={() => props.onGo(current + 1 < pages.length ? current + 1 : 0)}
+            disabled={pages.length < 2}
+            aria-label="Turn to the next note"
+            title={pages.length > 1 ? 'Next note' : undefined}
+          />
+        </div>
+      </div>
+
+      <div className="sm-sticky-tools">
         <button
           type="button"
-          className="sm-note-btn"
-          onClick={() => props.onGo(current + 1)}
-          disabled={current >= pages.length - 1}
-          aria-label="Next note"
-          title="Next note"
-        >
-          <LuChevronRight size={16} aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="sm-note-btn"
+          className="sm-sticky-tool sm-sticky-add"
           onClick={props.onAdd}
           aria-label="New note"
           title="New note"
         >
-          <LuPlus size={16} aria-hidden />
+          <LuPlus size={20} aria-hidden />
         </button>
-        <span className="flex-1" />
+
+        {page && (
+          <div className="sm-color-stack" role="radiogroup" aria-label="Note colour">
+            {/* A little stack of notes, the current colour on top; it fans out into a row on hover. */}
+            {[...NOTE_COLORS]
+              .sort((a, b) => (a === color ? 1 : 0) - (b === color ? 1 : 0))
+              .map((c, i) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={c === color}
+                  aria-label={c}
+                  title={c[0]!.toUpperCase() + c.slice(1)}
+                  className="sm-color-chip"
+                  data-active={c === color || undefined}
+                  style={{
+                    ['--i' as string]: i,
+                    ['--slot' as string]: NOTE_COLORS.indexOf(c),
+                    background: NOTE_PAPER[c].paper,
+                  }}
+                  onClick={() => props.onColor(page.id, c)}
+                />
+              ))}
+          </div>
+        )}
+
         <button
           type="button"
-          className="sm-note-btn"
+          className="sm-sticky-tool"
           onClick={() => page && props.onBin(page.id)}
           disabled={!page}
           aria-label="Throw this note away"
           title="Throw this note away"
         >
-          <LuTrash2 size={15} aria-hidden />
+          <LuTrash2 size={17} aria-hidden />
         </button>
         <button
           type="button"
-          className="sm-note-btn"
+          className="sm-sticky-tool"
           onClick={props.onHide}
           aria-label="Hide the notepad"
           title="Hide the notepad"
         >
-          <LuChevronsLeft size={16} aria-hidden />
+          <LuChevronsLeft size={18} aria-hidden />
         </button>
       </div>
-
-      <div
-        ref={pageRef}
-        className="sm-note-page"
-        data-note-page
-        style={{
-          background: page ? NOTE_PAPER[page.color].paper : NOTE_PAPER.yellow.paper,
-          visibility: props.busy ? 'hidden' : undefined,
-        }}
-      >
-        {page ? (
-          <textarea
-            key={page.id}
-            className="sm-note-text"
-            value={page.text}
-            placeholder="Write a note…"
-            onChange={(e) => props.onText(page.id, e.target.value)}
-            aria-label={`Note ${current + 1} of ${pages.length}`}
-          />
-        ) : (
-          <button type="button" className="sm-note-empty" onClick={props.onAdd}>
-            No notes yet.
-            <br />
-            <span>Start one</span>
-          </button>
-        )}
-      </div>
-
-      {page && (
-        <div className="sm-notepad-colors" role="radiogroup" aria-label="Note colour">
-          {NOTE_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={page.color === c}
-              aria-label={c}
-              title={c[0]!.toUpperCase() + c.slice(1)}
-              className="sm-note-swatch"
-              data-active={page.color === c || undefined}
-              style={{ background: NOTE_PAPER[c].paper }}
-              onClick={() => props.onColor(page.id, c)}
-            />
-          ))}
-        </div>
-      )}
     </motion.section>
   );
 });

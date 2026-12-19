@@ -130,7 +130,7 @@ export const NotesLayer = forwardRef<
       if (!b) return p;
       return {
         x: Math.round(Math.max(8, Math.min(p.x, b.clientWidth - PAD_W - 8))),
-        y: Math.round(Math.max(8, Math.min(p.y, b.clientHeight - 120))),
+        y: Math.round(Math.max(8, Math.min(p.y, b.clientHeight - 260))),
       };
     },
     [boardRef],

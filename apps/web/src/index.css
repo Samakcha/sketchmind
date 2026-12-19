@@ -1765,111 +1765,194 @@ html.sm-grabbing * {
   position: absolute;
   z-index: 30;
   display: flex;
-  flex-direction: column;
-  border-radius: 12px;
-  background: #fffdf5;
-  box-shadow:
-    0 10px 30px rgb(0 0 0 / 0.28),
-    0 2px 6px rgb(0 0 0 / 0.18);
+  align-items: flex-start;
+  gap: 12px;
   font-family: Roboto, 'Helvetica Neue', Arial, sans-serif;
   color: #1e1e1e;
-  overflow: hidden;
 }
-.sm-notepad-bar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  background: #f4f1e6;
-  border-bottom: 1px solid rgb(0 0 0 / 0.08);
+/* The note's shadow follows its cut corner (a box-shadow would be clipped away). */
+.sm-sticky-shadow {
+  filter: drop-shadow(0 12px 10px rgb(0 0 0 / 0.28)) drop-shadow(0 2px 3px rgb(0 0 0 / 0.2));
+}
+/* A square sticky note: a darker sticky strip at the top, light falling across
+   it, and the bottom-left corner curled up. */
+.sm-sticky {
+  --curl: 34px;
+  position: relative;
+  width: 240px;
+  height: 240px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 30% 70%, rgb(255 255 255 / 0.28), transparent 60%),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--paper) 82%, #8a6d00) 0,
+      color-mix(in srgb, var(--paper) 92%, #8a6d00) 26px,
+      var(--paper) 46px,
+      var(--paper) 78%,
+      color-mix(in srgb, var(--paper) 94%, #000) 100%
+    );
+  clip-path: polygon(0 0, 100% 0, 100% 100%, var(--curl) 100%, 0 calc(100% - var(--curl)));
+}
+.sm-sticky-glue {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34px;
   cursor: grab;
   touch-action: none;
-  user-select: none;
 }
-.sm-notepad-bar:active {
+.sm-sticky-glue:active {
   cursor: grabbing;
-}
-.sm-notepad-grip {
-  opacity: 0.45;
-  margin-right: 2px;
-}
-.sm-notepad-count {
-  min-width: 38px;
-  font-size: 12px;
-  font-weight: 500;
-  opacity: 0.7;
-}
-.sm-note-btn {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  color: #3b3b3b;
-}
-.sm-note-btn:hover:not(:disabled) {
-  background: rgb(0 0 0 / 0.07);
-}
-.sm-note-btn:disabled {
-  opacity: 0.3;
-}
-.sm-note-page {
-  position: relative;
-  height: 200px;
-  overflow: hidden;
-  /* Faint ruled lines, like a notepad. */
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0 27px,
-    rgb(0 0 0 / 0.07) 27px 28px
-  ) !important;
-  background-blend-mode: multiply;
 }
 .sm-note-text {
   position: absolute;
-  inset: 0;
+  inset: 34px 0 0;
   width: 100%;
-  height: 100%;
-  padding: 6px 14px 10px;
+  height: calc(100% - 34px);
+  padding: 4px 18px 30px;
   border: 0;
   outline: none;
   resize: none;
   background: transparent;
   font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
-  font-size: 18px;
-  line-height: 28px;
-  color: #1e1e1e;
+  font-size: 19px;
+  line-height: 27px;
+  color: #2b2b2b;
 }
 .sm-note-text::placeholder {
-  color: rgb(0 0 0 / 0.35);
+  color: rgb(0 0 0 / 0.32);
 }
 .sm-note-empty {
   position: absolute;
-  inset: 0;
+  inset: 34px 0 0;
   width: 100%;
   font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
-  font-size: 18px;
-  color: rgb(0 0 0 / 0.55);
+  font-size: 19px;
+  color: rgb(0 0 0 / 0.5);
 }
 .sm-note-empty span {
   text-decoration: underline;
 }
-.sm-notepad-colors {
+/* The curled corner: the back of the paper, folded up over the cut. Click it
+   for the next note. */
+.sm-sticky-curl {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--curl);
+  height: var(--curl);
+  padding: 0 !important;
+  background: linear-gradient(
+    225deg,
+    color-mix(in srgb, var(--back) 70%, #000) 0%,
+    var(--back) 45%,
+    color-mix(in srgb, var(--back) 60%, #fff) 100%
+  );
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  border-radius: 0 0 0 100%;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+.sm-sticky-curl:disabled {
+  cursor: default;
+}
+.sm-sticky-curl:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.sm-sticky-pager {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
   display: flex;
-  gap: 8px;
-  padding: 7px 10px;
-  background: #f4f1e6;
-  border-top: 1px solid rgb(0 0 0 / 0.08);
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: rgb(0 0 0 / 0.55);
+  opacity: 0;
+  transition: opacity 0.15s;
 }
-.sm-note-swatch {
-  width: 18px;
-  height: 18px;
+.sm-sticky:hover .sm-sticky-pager,
+.sm-sticky:focus-within .sm-sticky-pager {
+  opacity: 1;
+}
+.sm-sticky-pager button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.sm-sticky-pager button:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.08);
+}
+.sm-sticky-pager button:disabled {
+  opacity: 0.3;
+}
+
+/* The tools beside the note. */
+.sm-sticky-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+.sm-sticky-tool {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   border-radius: 999px;
-  border: 1px solid rgb(0 0 0 / 0.18);
+  background: #fff;
+  color: #2b2b2b;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.25);
+  transition: transform 0.12s;
 }
-.sm-note-swatch[data-active] {
+.sm-sticky-tool:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+.sm-sticky-tool:disabled {
+  opacity: 0.45;
+}
+.sm-sticky-add {
+  width: 42px;
+  height: 42px;
+  background: #ff8c1a;
+  color: #fff;
+}
+/* The colours: a small stack of sticky notes, fanned out into a row on hover. */
+.sm-color-stack {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+.sm-color-chip {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  width: 26px;
+  height: 26px;
+  padding: 0 !important;
+  border-radius: 2px;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.25);
+  z-index: var(--i);
+  transform: translate(calc(var(--i) * 1.5px - 3px), calc(var(--i) * -1.5px + 3px))
+    rotate(calc(var(--i) * 5deg - 8deg));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sm-color-stack:hover .sm-color-chip,
+.sm-color-stack:focus-within .sm-color-chip {
+  transform: translateX(calc(var(--slot) * 32px)) rotate(0deg);
+}
+.sm-color-stack:hover .sm-color-chip:hover {
+  transform: translateX(calc(var(--slot) * 32px)) translateY(-3px) rotate(0deg);
+}
+.sm-color-chip[data-active] {
   outline: 2px solid #1e5fd8;
   outline-offset: 2px;
+}
+.sm-color-stack:not(:hover, :focus-within) .sm-color-chip[data-active] {
+  outline: none;
 }
 
 /* A note being crumpled or unfolded: a copy in a fixed layer. */
