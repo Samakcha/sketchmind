@@ -158,7 +158,30 @@ export function RadialMenu({
           </foreignObject>
         </motion.g>
       </svg>
-      {label && <div className="sm-radial-label">{label}</div>}
+      {label && hover && <Label at={SEGMENTS.find((s) => s.id === hover)!.at} text={label} />}
+    </motion.div>
+  );
+}
+
+/**
+ * The hovered option's name, just outside the wheel beside that option: above
+ * Note, right of Redo, below Bin, left of Undo.
+ */
+function Label({ at, text }: { at: number; text: string }) {
+  const [dx, dy] = polar(at, OUTER + 10);
+  // Anchor the pill on its side nearest the wheel.
+  const shift =
+    { 0: '-50% -100%', 90: '0 -50%', 180: '-50% 0', 270: '-100% -50%' }[at] ?? '-50% -50%';
+  return (
+    <motion.div
+      key={at}
+      className="sm-radial-label"
+      style={{ left: `calc(50% + ${dx}px)`, top: `calc(50% + ${dy}px)`, translate: shift }}
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.12 }}
+    >
+      {text}
     </motion.div>
   );
 }

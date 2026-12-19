@@ -2130,10 +2130,8 @@ html.sm-grabbing * {
 }
 .sm-radial-label {
   position: absolute;
-  left: 50%;
-  top: calc(100% + 6px);
-  translate: -50% 0;
   white-space: nowrap;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
   padding: 3px 9px;
   border-radius: 999px;
   background: #111;
