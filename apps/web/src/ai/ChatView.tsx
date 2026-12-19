@@ -26,11 +26,26 @@ interface Props {
   onManageMemory: () => void;
 }
 
+/**
+ * Three ways to start, each title a double meaning: what it does for the board,
+ * and a term from AI (distillation, model parameters, next-token prediction).
+ */
 const STARTERS = [
-  'What is this board about?',
-  'Is anything missing or unclear?',
-  'What should I work on next?',
-  'Explain this to someone new',
+  {
+    title: 'Context, distilled',
+    hint: 'Sum up this board in a few lines',
+    prompt: 'Summarize this board in a few short lines.',
+  },
+  {
+    title: 'Missing parameters',
+    hint: "Find what's missing or unclear",
+    prompt: 'What is missing, unclear or not connected on this board?',
+  },
+  {
+    title: 'Next token',
+    hint: 'What to work on next',
+    prompt: 'Based on this board, what should I work on next?',
+  },
 ];
 
 export function ChatView(props: Props) {
@@ -117,9 +132,15 @@ export function ChatView(props: Props) {
               Answers use what&apos;s drawn here and link back to the shapes they mention.
             </p>
             <div className="mt-4 grid gap-2">
-              {STARTERS.map((q) => (
-                <button key={q} type="button" className="sm-starter" onClick={() => submit(q)}>
-                  {q}
+              {STARTERS.map((s) => (
+                <button
+                  key={s.title}
+                  type="button"
+                  className="sm-starter"
+                  onClick={() => submit(s.prompt)}
+                >
+                  <span className="sm-starter-title">{s.title}</span>
+                  <span className="sm-starter-hint">{s.hint}</span>
                 </button>
               ))}
             </div>

@@ -108,7 +108,9 @@ export function QuickSummary(props: Props) {
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1, transition: { delay: 0.1, duration: 0.2 } }}
                   exit={{ opacity: 0, transition: { duration: 0.1 } }}
-                  onClick={() => {
+                  onClick={(e) => {
+                    const card = e.currentTarget.closest<HTMLElement>('.sm-qs-morph');
+                    if (card && run) flyToChat(card);
                     setOpen(false);
                     props.onMoveToChat();
                   }}
@@ -203,4 +205,50 @@ export function QuickSummary(props: Props) {
       </div>
     </div>
   );
+}
+
+/**
+ * The card visibly travels into the chat: a copy of it flies from the top bar
+ * to where the summary lands at the end of the conversation, shrinking to the
+ * chat's width and fading as the real message appears there.
+ */
+function flyToChat(card: HTMLElement) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = card.getBoundingClientRect();
+  const ghost = card.cloneNode(true) as HTMLElement;
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.classList.add('sm-qs-fly');
+  Object.assign(ghost.style, {
+    position: 'fixed',
+    left: `${from.left}px`,
+    top: `${from.top}px`,
+    width: `${from.width}px`,
+    height: `${from.height}px`,
+    margin: '0',
+    transformOrigin: '0 0',
+  });
+  (card.closest('.sm-app') ?? document.body).appendChild(ghost);
+
+  // Where it lands: the chat column, just above the input box.
+  const panel = document.querySelector('.sm-panel-inner')?.getBoundingClientRect();
+  const panelW = panel?.width || 380;
+  const toW = panelW - 32;
+  const scale = toW / from.width;
+  // While the panel slides open its left edge is still moving; aim for where it ends up.
+  const panelRight =
+    panel && panel.right <= window.innerWidth + 1 ? panel.right : window.innerWidth;
+  const toLeft = panelRight - panelW + 16;
+  const toTop = Math.max(110, window.innerHeight - 150 - from.height * scale);
+  const dx = toLeft - from.left;
+  const dy = toTop - from.top;
+  ghost
+    .animate(
+      [
+        { transform: 'translate(0, 0) scale(1)', opacity: 1, offset: 0 },
+        { opacity: 1, offset: 0.7 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0 },
+      ],
+      { duration: 650, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' },
+    )
+    .finished.finally(() => ghost.remove());
 }

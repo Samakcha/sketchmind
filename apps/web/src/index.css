@@ -417,6 +417,18 @@
     font-size: 13px;
     text-align: left;
   }
+  .sm-starter-title {
+    display: block;
+    font-family: Excalifont, 'Comic Sans MS', 'Segoe Print', cursive;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .sm-starter-hint {
+    display: block;
+    margin-top: 1px;
+    font-size: 12px;
+    color: var(--sm-muted);
+  }
   .sm-starter:hover {
     background: var(--sm-hover) !important;
     border-color: var(--sm-accent) !important;
@@ -1703,4 +1715,12 @@ html.sm-grabbing * {
 }
 .sm-memory-item .sm-icon-btn:hover {
   opacity: 1;
+}
+
+/* The summary card's copy flying into the chat (QuickSummary.tsx). */
+.sm-qs-fly {
+  z-index: 90;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.3);
 }

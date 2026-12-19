@@ -30,11 +30,12 @@ import type {
 import { parseBrief, type AIAction } from '@sketchmind/shared';
 import { memoryStore } from '../memory/store';
 import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
-import { useAI } from '../ai/useAI';
+import { useAI, type AIRun } from '../ai/useAI';
 import { useChat } from '../ai/useChat';
 import { BoardsModal } from '../boards/BoardList';
 import {
   createBoard,
+  newBoardId,
   renameBoard,
   saveBoardScene,
   saveBoardView,
@@ -636,6 +637,44 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       rememberSummary(r.text);
   }, [ai.run, rememberSummary]);
 
+  // "Move to AI chat": the summary in the top bar goes to the end of the chat, and
+  // keeps writing itself there if it wasn't finished.
+  const movedSummary = useRef<string | null>(null);
+  const syncMovedSummary = useCallback(
+    (r: AIRun) => {
+      const id = movedSummary.current;
+      if (!id) return;
+      const live = r.status === 'loading' || r.status === 'streaming';
+      chat.addSummary(id, parseBrief(r.text).text, {
+        refs: r.graph.refs,
+        labels: Object.fromEntries(r.graph.nodes.map((n) => [n.shortId, n.label])),
+        streaming: live,
+        provider: r.provider,
+        model: r.model,
+      });
+      if (!live) movedSummary.current = null;
+    },
+    [chat],
+  );
+  const latestBrief = useRef(brief.run);
+  latestBrief.current = brief.run;
+  const moveSummaryToChat = useCallback(() => {
+    setPrefs({ panelOpen: true, panelTab: 'chat' });
+    const r = brief.run;
+    if (!r || r.status === 'error' || (r.status === 'done' && !r.text.trim())) return;
+    // Lands in the chat as the flying card arrives there (see flyToChat).
+    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 480;
+    setTimeout(() => {
+      const now = latestBrief.current;
+      if (!now) return;
+      movedSummary.current = newBoardId();
+      syncMovedSummary(now);
+    }, delay);
+  }, [brief.run, syncMovedSummary]);
+  useEffect(() => {
+    if (movedSummary.current && brief.run) syncMovedSummary(brief.run);
+  }, [brief.run, syncMovedSummary]);
+
   // Reopening the summary on an unchanged board shows the last one instead of asking again.
   const lastBrief = useRef('');
   const runBrief = useCallback(() => {
@@ -868,7 +907,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           onFocus={focus}
           onInsert={insert}
           onSummarizeInChat={summarizeInChat}
-          onMoveToChat={() => setPrefs({ panelOpen: true, panelTab: 'chat' })}
+          onMoveToChat={moveSummaryToChat}
         />
         <div className="flex min-w-0 items-center gap-2">
           <HeaderMenu items={menuItems} />

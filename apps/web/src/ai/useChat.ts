@@ -202,6 +202,59 @@ export function useChat(boardId: string) {
     [commit, boardId],
   );
 
+  /**
+   * Carry a summary from the top bar into the chat, at the end of the
+   * conversation: the request as a question and the summary as its answer, so
+   * follow-up questions have it as context. Called again with the same id while
+   * the summary is still being written, to keep the answer in step.
+   */
+  const addSummary = useCallback(
+    (
+      id: string,
+      content: string,
+      opts: {
+        refs: Record<string, string>;
+        labels: Record<string, string>;
+        streaming: boolean;
+        provider?: string;
+        model?: string;
+      },
+    ) => {
+      const status = opts.streaming ? ('streaming' as const) : undefined;
+      const extra = {
+        ...(opts.provider ? { provider: opts.provider } : {}),
+        ...(opts.model ? { model: opts.model } : {}),
+      };
+      commit((all) => {
+        if (all.some((t) => t.id === id))
+          return all.map((t) => (t.id === id ? { ...t, content, status, ...extra } : t));
+        const now = Date.now();
+        return [
+          ...all,
+          {
+            id: `${id}-q`,
+            role: 'user',
+            content: 'Summarize the whole board.',
+            createdAt: now,
+            scopeLabel: 'Whole board',
+          },
+          {
+            id,
+            role: 'assistant',
+            content,
+            createdAt: now,
+            scopeLabel: 'Whole board',
+            refs: opts.refs,
+            labels: opts.labels,
+            status,
+            ...extra,
+          },
+        ];
+      }, !opts.streaming);
+    },
+    [commit],
+  );
+
   /** Forget a memory an answer added ("Remembered: … · Undo"). */
   const forget = useCallback(
     (turnId: string, memoryId: string) => {
@@ -239,5 +292,5 @@ export function useChat(boardId: string) {
   }, [commit]);
 
   const busy = turns.some((t) => t.status);
-  return { turns, loaded, busy, send, cancel, clear, forget };
+  return { turns, loaded, busy, send, cancel, clear, forget, addSummary };
 }
