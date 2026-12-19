@@ -27,6 +27,8 @@ interface Props {
   onFocus: (refs: Record<string, string>, shortIds: string[]) => void;
   onInsert: (text: string) => void;
   onOpenSettings: () => void;
+  /** Open "Start from an idea". */
+  onIdea: () => void;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
   chat: {
@@ -239,6 +241,17 @@ export function AIPanel(props: Props) {
                           </span>
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        className="sm-action"
+                        disabled={busy}
+                        onClick={props.onIdea}
+                      >
+                        <span className="font-medium">Start from an idea</span>
+                        <span className="text-[12px] text-slate-500 dark:text-slate-400">
+                          Describe it, get next steps and a flowchart
+                        </span>
+                      </button>
                     </div>
 
                     {run && (

@@ -5,6 +5,7 @@ import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
 import {
   AIRequestSchema,
   ChatRequestSchema,
+  IdeaRequestSchema,
   cheapGapChecks,
   graphToText,
   type AIErrorCode,
@@ -18,6 +19,7 @@ import { InvalidOutputError, runFindGaps } from './findGaps';
 import { RateLimiter } from './middleware/rateLimit';
 import { PROMPTS } from './prompts';
 import { chatSystem, trimHistory } from './prompts/chat';
+import { ideaPlanSystem, ideaQuestionsSystem, ideaUser } from './prompts/idea';
 import {
   AllProvidersFailedError,
   AllRateLimitedError,
@@ -300,6 +302,45 @@ export function createApp({ config, providers, getIp, log = console.log }: AppDe
         await send(stream, 'done', {});
       } catch (e) {
         await sendFailure(stream, e, 'chat');
+      }
+    });
+  });
+
+  app.post('/api/idea', jsonLimit, async (c) => {
+    const body = await readJson(c);
+    if (!body.ok) return c.json(errorBody('bad_request', 'Request body must be JSON.'), 400);
+    const parsed = IdeaRequestSchema.safeParse(body.json);
+    if (!parsed.success) {
+      return c.json(
+        errorBody('bad_request', 'Describe your idea in a sentence or two first.'),
+        400,
+      );
+    }
+    const { step, mode, memories } = parsed.data;
+    const blocked = guardCall(c);
+    if (blocked) return blocked;
+
+    const req = {
+      system:
+        step === 'questions' ? ideaQuestionsSystem(mode, memories) : ideaPlanSystem(mode, memories),
+      messages: [{ role: 'user' as const, content: ideaUser(parsed.data) }],
+      signal: c.req.raw.signal,
+    };
+    return streamSSE(c, async (stream) => {
+      try {
+        const { provider, stream: tokens } = await generateWithFallback(providers, req, {
+          timeoutMs: config.timeoutMs,
+          hedgeMs: config.hedgeMs,
+          log,
+        });
+        await send(stream, 'meta', { provider: provider.name, model: provider.model });
+        for await (const t of tokens) {
+          if (stream.aborted) return;
+          await send(stream, 'delta', { text: t });
+        }
+        await send(stream, 'done', {});
+      } catch (e) {
+        await sendFailure(stream, e, 'idea');
       }
     });
   });

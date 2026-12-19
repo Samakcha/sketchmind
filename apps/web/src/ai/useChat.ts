@@ -218,8 +218,12 @@ export function useChat(boardId: string) {
         streaming: boolean;
         provider?: string;
         model?: string;
+        /** The user turn shown above it. Defaults to the board summary's. */
+        question?: string;
+        scopeLabel?: string;
       },
     ) => {
+      const scopeLabel = opts.scopeLabel ?? 'Whole board';
       const status = opts.streaming ? ('streaming' as const) : undefined;
       const extra = {
         ...(opts.provider ? { provider: opts.provider } : {}),
@@ -234,16 +238,16 @@ export function useChat(boardId: string) {
           {
             id: `${id}-q`,
             role: 'user',
-            content: 'Summarize the whole board.',
+            content: opts.question ?? 'Summarize the whole board.',
             createdAt: now,
-            scopeLabel: 'Whole board',
+            scopeLabel,
           },
           {
             id,
             role: 'assistant',
             content,
             createdAt: now,
-            scopeLabel: 'Whole board',
+            scopeLabel,
             refs: opts.refs,
             labels: opts.labels,
             status,

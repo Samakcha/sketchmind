@@ -3,6 +3,7 @@ import {
   type AIErrorCode,
   type AIRequest,
   type ChatRequest,
+  type IdeaRequest,
   type AIStreamEvents,
 } from '@sketchmind/shared';
 import { API_BASE } from '../config';
@@ -32,6 +33,25 @@ export const streamAI = (req: AIRequest, handlers: StreamHandlers, signal?: Abor
 /** Ask the assistant a question about the board, with the conversation so far. */
 export const streamChat = (req: ChatRequest, handlers: StreamHandlers, signal?: AbortSignal) =>
   streamPost('/api/chat', req, handlers, signal);
+
+/**
+ * Idea → flow: ask the AI for questions or for the plan, and return its whole
+ * answer once it's written.
+ */
+export async function askIdea(
+  req: IdeaRequest,
+  signal?: AbortSignal,
+): Promise<{ text: string; provider?: string; model?: string }> {
+  let text = '';
+  let meta: AIStreamEvents['meta'] | undefined;
+  await streamPost(
+    '/api/idea',
+    req,
+    { onMeta: (m) => (meta = m), onDelta: (d) => (text += d) },
+    signal,
+  );
+  return { text, provider: meta?.provider, model: meta?.model };
+}
 
 /**
  * POST the request and read the Server-Sent Events reply as it streams.

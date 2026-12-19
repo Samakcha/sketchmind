@@ -169,3 +169,49 @@ describe('trimHistory', () => {
     expect(kept).toEqual([m('user', 500)]);
   });
 });
+
+describe('POST /api/idea', () => {
+  const idea = 'A small app that helps students in India find paid remote internships.';
+
+  it('asks for questions, then for a plan with a flowchart', async () => {
+    const { provider } = setup([{ reply: '{"questions":["Who pays?"]}' }, { reply: '# Plan' }]);
+    const app = createApp({
+      config: loadConfig({}),
+      providers: [provider],
+      getIp: () => '9.9.9.9',
+      log: () => {},
+    });
+    const post = (body: unknown) =>
+      app.request('/api/idea', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const q = await post({ step: 'questions', idea });
+    expect(q.status).toBe(200);
+    expect(provider.calls[0]!.system).toContain('{"questions"');
+    expect(provider.calls[0]!.messages[0]!.content).toContain(idea);
+
+    await post({
+      step: 'plan',
+      idea,
+      answers: [{ question: 'Who pays?', answer: 'Companies' }],
+      memories: ['Sam is a student'],
+    });
+    const sys = provider.calls[1]!.system;
+    expect(sys).toContain('flowchart TD');
+    expect(sys).toContain('- Sam is a student');
+    expect(provider.calls[1]!.messages[0]!.content).toContain('Companies');
+  });
+
+  it('refuses an empty idea', async () => {
+    const { provider } = setup();
+    const app = createApp({ config: loadConfig({}), providers: [provider], log: () => {} });
+    const res = await app.request('/api/idea', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ step: 'plan', idea: 'hi' }),
+    });
+    expect(res.status).toBe(400);
+  });
+});

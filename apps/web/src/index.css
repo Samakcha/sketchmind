@@ -1067,6 +1067,16 @@
     font-size: 13px;
     font-weight: 600;
   }
+  .sm-idea-text {
+    resize: vertical;
+    min-height: 110px;
+    line-height: 1.45;
+  }
+  .sm-idea-error {
+    margin-top: 10px;
+    font-size: 13px;
+    color: #dc2626;
+  }
   .sm-radio {
     display: flex;
     align-items: flex-start;

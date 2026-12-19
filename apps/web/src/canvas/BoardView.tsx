@@ -27,11 +27,13 @@ import type {
   ExcalidrawInitialDataState,
   NormalizedZoomValue,
 } from '@excalidraw/excalidraw/types';
-import { parseBrief, type AIAction } from '@sketchmind/shared';
+import { parseBrief, splitPlan, type AIAction } from '@sketchmind/shared';
 import { memoryStore } from '../memory/store';
 import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
 import { useAI, type AIRun } from '../ai/useAI';
 import { useChat } from '../ai/useChat';
+import { IdeaDialog, type IdeaPlan } from '../ai/IdeaDialog';
+import { drawFlow } from './drawFlow';
 import { BoardsModal } from '../boards/BoardList';
 import {
   createBoard,
@@ -752,6 +754,33 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
   }, [api]);
 
   const [clearOpen, setClearOpen] = useState(false);
+  const [ideaOpen, setIdeaOpen] = useState(false);
+
+  // Idea → flow: draw the plan's flowchart on the board (or the steps as a note
+  // if there's no usable chart), and put the next steps in the chat.
+  const onIdeaPlan = useCallback(
+    async (p: IdeaPlan) => {
+      setIdeaOpen(false);
+      if (!api) return;
+      const { text, mermaid } = splitPlan(p.text);
+      const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? 'Your idea';
+      const drawn = mermaid
+        ? await drawFlow(api, mermaid, title, themeRef.current).catch(() => false)
+        : false;
+      if (!drawn) insertNote(api, text, themeRef.current);
+      setPrefs({ panelOpen: true, panelTab: 'chat' });
+      chat.addSummary(newBoardId(), text, {
+        refs: {},
+        labels: {},
+        streaming: false,
+        provider: p.provider,
+        model: p.model,
+        question: `My idea: ${p.idea}`,
+        scopeLabel: 'Idea',
+      });
+    },
+    [api, chat],
+  );
   const openDialog = useCallback(
     (name: 'imageExport' | 'jsonExport' | 'help') =>
       api?.updateScene({ appState: { openDialog: { name } } }),
@@ -781,6 +810,12 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
       hint: 'Open, rename or start a board',
       icon: 'boards',
       onSelect: () => setBoardsOpen(true),
+    },
+    {
+      label: 'Start from an idea…',
+      hint: 'Next steps and a flowchart, drawn for you',
+      icon: 'idea',
+      onSelect: () => setIdeaOpen(true),
     },
     {
       label: 'Settings',
@@ -1056,6 +1091,7 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           onFocus={focus}
           onInsert={insert}
           onOpenSettings={() => setSettingsOpen(true)}
+          onIdea={() => setIdeaOpen(true)}
           tab={prefs.panelTab}
           onTab={(panelTab) => setPrefs({ panelTab })}
           chat={chat}
@@ -1091,6 +1127,15 @@ export function BoardView({ board, isDraft = false, onCreated, onOpenBoard, onNe
           />
         )}
         {settingsOpen && <SettingsDialog key="settings" onClose={() => setSettingsOpen(false)} />}
+        {ideaOpen && (
+          <IdeaDialog
+            key="idea"
+            mode={prefs.mode}
+            boardId={board.id}
+            onPlan={(p) => void onIdeaPlan(p)}
+            onClose={() => setIdeaOpen(false)}
+          />
+        )}
         {clearOpen && (
           <ConfirmClear key="clear" onConfirm={clearBoard} onClose={() => setClearOpen(false)} />
         )}
