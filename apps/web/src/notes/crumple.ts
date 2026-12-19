@@ -5,15 +5,18 @@
  * A copy of the note (the "ghost") is laid over the page in a fixed layer.
  * Its outline is a polygon whose points start on the edge of the page and end
  * on a jagged circle (same number of points, so the shape morphs smoothly),
- * while creases fade in and the whole thing shrinks and spins.
+ * passing through many in-between shapes where each bit of the edge folds in
+ * at its own pace, while soft shading fades in and it shrinks and turns.
  */
 
 const POINTS = 28;
 /** Size of the finished paper ball, in px. */
 const BALL = 54;
-const CRUMPLE_MS = 460;
-const FLY_MS = 520;
-const DROP_MS = 200;
+const CRUMPLE_MS = 820;
+const FLY_MS = 640;
+const DROP_MS = 300;
+/** In-between shapes from flat page to ball: more of them, the smoother the fold. */
+const STAGES = 12;
 
 type Pt = [number, number];
 
@@ -36,26 +39,44 @@ function onEdge(a: number, w: number, h: number): Pt {
   return [w / 2 + dx * t, h / 2 + dy * t];
 }
 
-/** Outlines for the three stages: flat page, half crumpled, paper ball. */
+const smooth = (t: number) => t * t * (3 - 2 * t);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/**
+ * The outline at every stage from flat page to paper ball (STAGES + 1 of
+ * them). Each point of the edge starts folding in at its own moment and
+ * bulges a little on the way, so the paper gathers in gradually and unevenly,
+ * like a real sheet being scrunched, rather than shrinking all at once.
+ */
 function outlines(w: number, h: number, seed: string) {
   const rand = rng(seed);
   const r = Math.min(w, h) / 2;
-  const flat: Pt[] = [];
-  const mid: Pt[] = [];
-  const ball: Pt[] = [];
-  for (let i = 0; i < POINTS; i++) {
+  const pts = Array.from({ length: POINTS }, (_, i) => {
     const a = (i / POINTS) * Math.PI * 2 - Math.PI / 2;
-    const [ex, ey] = onEdge(a, w, h);
-    flat.push([ex, ey]);
-    // Half way: the edge pulled in unevenly, like paper starting to fold.
-    const pull = 0.12 + rand() * 0.28;
-    mid.push([ex + (w / 2 - ex) * pull, ey + (h / 2 - ey) * pull]);
     const k = 0.78 + rand() * 0.22;
-    ball.push([w / 2 + Math.cos(a) * r * k, h / 2 + Math.sin(a) * r * k]);
-  }
+    return {
+      edge: onEdge(a, w, h),
+      ball: [w / 2 + Math.cos(a) * r * k, h / 2 + Math.sin(a) * r * k] as Pt,
+      start: rand() * 0.35, // when this bit of paper starts to fold in
+      bulge: (rand() - 0.5) * 0.22, // how far it wobbles in or out on the way
+    };
+  });
   const css = (p: Pt[]) =>
     `polygon(${p.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')})`;
-  return { flat: css(flat), mid: css(mid), ball: css(ball), scale: BALL / (2 * r) };
+  const stages = Array.from({ length: STAGES + 1 }, (_, s) => {
+    const t = s / STAGES;
+    return css(
+      pts.map(({ edge, ball, start, bulge }) => {
+        const p = smooth(Math.max(0, Math.min(1, (t - start) / (1 - start))));
+        // Pull towards the centre a bit more or less mid-way: soft lumps.
+        const wob = 1 + bulge * Math.sin(Math.PI * p);
+        const x = w / 2 + (lerp(edge[0], ball[0], p) - w / 2) * wob;
+        const y = h / 2 + (lerp(edge[1], ball[1], p) - h / 2) * wob;
+        return [x, y];
+      }),
+    );
+  });
+  return { stages, ball: stages[STAGES]!, scale: BALL / (2 * r) };
 }
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -130,23 +151,27 @@ export async function crumpleIntoBin(
     // 1. Crumple in place.
     ghost.querySelectorAll<HTMLElement>(':scope > :not(.sm-creases)').forEach((el) =>
       el.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: CRUMPLE_MS * 0.7,
+        duration: CRUMPLE_MS * 0.85,
+        easing: 'ease-in-out',
         fill: 'forwards',
       }),
     );
-    creases.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CRUMPLE_MS, fill: 'forwards' });
+    creases.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: CRUMPLE_MS,
+      easing: 'ease-in-out',
+      fill: 'forwards',
+    });
     await done(
       ghost.animate(
-        [
-          { clipPath: o.flat, transform: 'scale(1) rotate(0deg)' },
-          {
-            clipPath: o.mid,
-            transform: `scale(${(1 + o.scale) / 2}) rotate(${spin * 0.25}deg)`,
-            offset: 0.45,
-          },
-          { clipPath: o.ball, transform: `scale(${o.scale}) rotate(${spin * 0.5}deg)` },
-        ],
-        { duration: CRUMPLE_MS, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' },
+        o.stages.map((clipPath, i) => {
+          const t = i / STAGES;
+          // It shrinks mostly once the edges have gathered in, turning gently.
+          return {
+            clipPath,
+            transform: `scale(${lerp(1, o.scale, smooth(t))}) rotate(${spin * 0.4 * smooth(t)}deg)`,
+          };
+        }),
+        { duration: CRUMPLE_MS, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' },
       ),
     );
     // 2. Throw it in an arc to the bin.
@@ -159,9 +184,9 @@ export async function crumpleIntoBin(
       ghost.animate(
         path.map(([x, y], i) => ({
           clipPath: o.ball,
-          transform: `translate(${x}px, ${y}px) scale(${o.scale}) rotate(${spin * 0.5 + (i / (path.length - 1)) * 540}deg)`,
+          transform: `translate(${x}px, ${y}px) scale(${o.scale}) rotate(${spin * 0.4 + (i / (path.length - 1)) * 360}deg)`,
         })),
-        { duration: FLY_MS, easing: 'linear', fill: 'forwards' },
+        { duration: FLY_MS, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' },
       ),
     );
     // 3. Drop in.
@@ -170,10 +195,16 @@ export async function crumpleIntoBin(
     await done(
       ghost.animate(
         [
-          { transform: `translate(${ex}px, ${ey}px) scale(${o.scale})`, opacity: 1 },
-          { transform: `translate(${ex}px, ${ey + 40}px) scale(${o.scale * 0.8})`, opacity: 0 },
+          {
+            transform: `translate(${ex}px, ${ey}px) scale(${o.scale}) rotate(${spin * 0.4 + 360}deg)`,
+            opacity: 1,
+          },
+          {
+            transform: `translate(${ex}px, ${ey + 40}px) scale(${o.scale * 0.8}) rotate(${spin * 0.4 + 400}deg)`,
+            opacity: 0,
+          },
         ],
-        { duration: DROP_MS, easing: 'ease-in', fill: 'forwards' },
+        { duration: DROP_MS, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' },
       ),
     );
   } finally {
@@ -220,7 +251,7 @@ export async function unfoldFromBin(page: HTMLElement, seed: string, mouth: DOMR
             opacity: 1,
           },
         ],
-        { duration: DROP_MS, easing: 'ease-out', fill: 'forwards' },
+        { duration: DROP_MS, easing: 'cubic-bezier(.25,1,.5,1)', fill: 'forwards' },
       ),
     );
     // 2. Fly back to the pad.
@@ -228,28 +259,36 @@ export async function unfoldFromBin(page: HTMLElement, seed: string, mouth: DOMR
       ghost.animate(
         path.map(([x, y], i) => ({
           clipPath: o.ball,
-          transform: `translate(${x}px, ${y}px) scale(${o.scale}) rotate(${-540 + (i / (path.length - 1)) * 540}deg)`,
+          transform: `translate(${x}px, ${y}px) scale(${o.scale}) rotate(${-360 + (i / (path.length - 1)) * 360}deg)`,
         })),
-        { duration: FLY_MS, easing: 'linear', fill: 'forwards' },
+        { duration: FLY_MS, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' },
       ),
     );
     // 3. Unfold.
     content.forEach((el) =>
       el.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: CRUMPLE_MS * 0.6,
-        delay: CRUMPLE_MS * 0.4,
+        delay: CRUMPLE_MS * 0.45,
+        easing: 'ease-out',
         fill: 'forwards',
       }),
     );
-    creases.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CRUMPLE_MS, fill: 'forwards' });
+    creases.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: CRUMPLE_MS,
+      easing: 'ease-in-out',
+      fill: 'forwards',
+    });
+    // The same shapes backwards: the paper opens out gradually and settles flat.
     await done(
       ghost.animate(
-        [
-          { clipPath: o.ball, transform: `scale(${o.scale}) rotate(0deg)` },
-          { clipPath: o.mid, transform: `scale(${(1 + o.scale) / 2}) rotate(-6deg)`, offset: 0.55 },
-          { clipPath: o.flat, transform: 'scale(1) rotate(0deg)' },
-        ],
-        { duration: CRUMPLE_MS, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' },
+        [...o.stages].reverse().map((clipPath, i) => {
+          const t = i / STAGES;
+          return {
+            clipPath,
+            transform: `scale(${lerp(o.scale, 1, smooth(t))}) rotate(${-8 * (1 - smooth(t))}deg)`,
+          };
+        }),
+        { duration: CRUMPLE_MS, easing: 'cubic-bezier(.25,.6,.3,1)', fill: 'forwards' },
       ),
     );
   } finally {
