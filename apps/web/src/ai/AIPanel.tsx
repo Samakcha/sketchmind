@@ -76,10 +76,22 @@ const MODE_LABEL: Record<PresetMode, string> = {
   product: 'Product / team',
 };
 
+/**
+ * Button titles with a double meaning, like the chat's starters: what the
+ * button does for the board, and a term from AI. The line under each says
+ * plainly what it does.
+ */
+const ACTION_TITLE: Record<AIAction, string> = {
+  summarize: 'Compressed context',
+  explain: 'Chain of thought',
+  find_gaps: 'Edge cases',
+  brief: 'Compressed context',
+};
+
 const ACTION_HINT: Record<AIAction, string> = {
-  summarize: 'TL;DR plus a few bullets',
-  explain: 'Walk through the arrows step by step',
-  find_gaps: 'Missing branches, dead ends, loose arrows',
+  summarize: 'Sum it up: a TL;DR plus a few bullets',
+  explain: 'Walk through the flow step by step',
+  find_gaps: 'Find gaps: missing branches, dead ends, loose arrows',
   brief: 'A few bullets',
 };
 
@@ -133,16 +145,12 @@ export function AIPanel(props: Props) {
   const startActions = (
     <>
       <button type="button" className="sm-action" disabled={busy} onClick={props.onIdea}>
-        <span className="font-medium">Start from an idea</span>
-        <span className="text-[12px] text-slate-500 dark:text-slate-400">
-          Describe it, get next steps and a flowchart
-        </span>
+        <span className="sm-starter-title">From prompt to plan</span>
+        <span className="sm-starter-hint">Describe an idea, get next steps and a flowchart</span>
       </button>
       <button type="button" className="sm-action" disabled={busy} onClick={props.onMindMap}>
-        <span className="font-medium">Mind map from a topic</span>
-        <span className="text-[12px] text-slate-500 dark:text-slate-400">
-          Name a topic, get it broken into parts
-        </span>
+        <span className="sm-starter-title">Neural network</span>
+        <span className="sm-starter-hint">Name a topic, get a mind map of its parts</span>
       </button>
     </>
   );
@@ -255,13 +263,8 @@ export function AIPanel(props: Props) {
                           disabled={busy}
                           onClick={() => props.onAction(a)}
                         >
-                          <span className="font-medium">
-                            {ACTION_LABELS[a]}
-                            {selection.count === 0 && a === 'summarize' ? ' whole board' : ''}
-                          </span>
-                          <span className="text-[12px] text-slate-500 dark:text-slate-400">
-                            {ACTION_HINT[a]}
-                          </span>
+                          <span className="sm-starter-title">{ACTION_TITLE[a]}</span>
+                          <span className="sm-starter-hint">{ACTION_HINT[a]}</span>
                         </button>
                       ))}
                       {startActions}
