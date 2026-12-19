@@ -2018,21 +2018,17 @@ html.sm-grabbing * {
 .sm-bin-body:disabled {
   cursor: default;
 }
-.sm-bin-body svg path {
-  fill: rgb(255 255 255 / 0.08);
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.sm-bin-body svg {
+  overflow: visible;
 }
-.sm-bin-body:hover:not(:disabled) svg path {
-  fill: rgb(255 255 255 / 0.18);
+.sm-bin-body:hover:not(:disabled) svg {
+  filter: brightness(1.12);
 }
-/* Where paper balls go in and come out: just under the lid. */
+/* Where paper balls go in and come out: the can's open top. */
 .sm-bin-mouth {
   position: absolute;
   left: 22px;
-  top: 30px;
+  top: 12px;
   width: 40px;
   height: 14px;
   pointer-events: none;
