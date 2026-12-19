@@ -5,11 +5,11 @@
  * A copy of the note (the "ghost") is laid over the page in a fixed layer.
  * Its outline is a polygon whose points start on the edge of the page and end
  * on a jagged circle (same number of points, so the shape morphs smoothly),
- * passing through many in-between shapes where each bit of the edge folds in
- * at its own pace, while soft shading fades in and it shrinks and turns.
+ * passing through many in-between shapes as the whole sheet gathers in at
+ * once, while soft shading fades in and it shrinks and turns.
  */
 
-const POINTS = 28;
+const POINTS = 44;
 /** Size of the finished paper ball, in px. */
 const BALL = 54;
 const CRUMPLE_MS = 820;
@@ -44,35 +44,34 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
  * The outline at every stage from flat page to paper ball (STAGES + 1 of
- * them). Each point of the edge starts folding in at its own moment and
- * bulges a little on the way, so the paper gathers in gradually and unevenly,
- * like a real sheet being scrunched, rather than shrinking all at once.
+ * them). The whole sheet gathers in at once, all the way round: every bit of
+ * the edge moves in together, picking up small wrinkles everywhere as it
+ * goes, so no corner or side folds first. Unfolding plays the same in reverse.
  */
 function outlines(w: number, h: number, seed: string) {
   const rand = rng(seed);
   const r = Math.min(w, h) / 2;
   const pts = Array.from({ length: POINTS }, (_, i) => {
     const a = (i / POINTS) * Math.PI * 2 - Math.PI / 2;
-    const k = 0.78 + rand() * 0.22;
+    const k = 0.8 + rand() * 0.2;
     return {
       edge: onEdge(a, w, h),
       ball: [w / 2 + Math.cos(a) * r * k, h / 2 + Math.sin(a) * r * k] as Pt,
-      start: rand() * 0.35, // when this bit of paper starts to fold in
-      bulge: (rand() - 0.5) * 0.22, // how far it wobbles in or out on the way
+      // Wrinkle depth: alternating in and out a little, all round the sheet.
+      crinkle: (i % 2 ? 0.05 : 0.12) + rand() * 0.08,
     };
   });
   const css = (p: Pt[]) =>
     `polygon(${p.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')})`;
   const stages = Array.from({ length: STAGES + 1 }, (_, s) => {
-    const t = s / STAGES;
+    const p = smooth(s / STAGES); // the same for every point: it all goes together
     return css(
-      pts.map(({ edge, ball, start, bulge }) => {
-        const p = smooth(Math.max(0, Math.min(1, (t - start) / (1 - start))));
-        // Pull towards the centre a bit more or less mid-way: soft lumps.
-        const wob = 1 + bulge * Math.sin(Math.PI * p);
-        const x = w / 2 + (lerp(edge[0], ball[0], p) - w / 2) * wob;
-        const y = h / 2 + (lerp(edge[1], ball[1], p) - h / 2) * wob;
-        return [x, y];
+      pts.map(({ edge, ball, crinkle }) => {
+        const wob = 1 - crinkle * Math.sin(Math.PI * p);
+        return [
+          w / 2 + (lerp(edge[0], ball[0], p) - w / 2) * wob,
+          h / 2 + (lerp(edge[1], ball[1], p) - h / 2) * wob,
+        ];
       }),
     );
   });
@@ -165,10 +164,10 @@ export async function crumpleIntoBin(
       ghost.animate(
         o.stages.map((clipPath, i) => {
           const t = i / STAGES;
-          // It shrinks mostly once the edges have gathered in, turning gently.
+          // It shrinks steadily from the start, turning gently.
           return {
             clipPath,
-            transform: `scale(${lerp(1, o.scale, smooth(t))}) rotate(${spin * 0.4 * smooth(t)}deg)`,
+            transform: `scale(${lerp(1, o.scale, t)}) rotate(${spin * 0.4 * t}deg)`,
           };
         }),
         { duration: CRUMPLE_MS, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' },
@@ -285,7 +284,7 @@ export async function unfoldFromBin(page: HTMLElement, seed: string, mouth: DOMR
           const t = i / STAGES;
           return {
             clipPath,
-            transform: `scale(${lerp(o.scale, 1, smooth(t))}) rotate(${-8 * (1 - smooth(t))}deg)`,
+            transform: `scale(${lerp(o.scale, 1, t)}) rotate(${-8 * (1 - t)}deg)`,
           };
         }),
         { duration: CRUMPLE_MS, easing: 'cubic-bezier(.25,.6,.3,1)', fill: 'forwards' },
