@@ -21,21 +21,51 @@ export type SharedLinkState =
 
 const KEY = 'sketchmind:shared';
 
-function opened(): Record<string, string> {
+/** Which board each link became, and which version of the link's drawing it has. */
+type Opened = Record<string, { board: string; version: number }>;
+
+function opened(): Opened {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, string>;
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<
+      string,
+      string | { board: string; version: number }
+    >;
+    // Older entries were just the board id, from before links could change.
+    return Object.fromEntries(
+      Object.entries(raw).map(([k, v]) => [
+        k,
+        typeof v === 'string' ? { board: v, version: 1 } : v,
+      ]),
+    );
   } catch {
     return {};
   }
 }
 
 /** Remember which board a link became, so opening it again doesn't make a copy. */
-export function rememberShared(shareId: string, boardId: string) {
+export function rememberShared(shareId: string, boardId: string, version = 1) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...opened(), [shareId]: boardId }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ ...opened(), [shareId]: { board: boardId, version } }),
+    );
   } catch {
     // Private mode etc.: a second visit just makes another copy.
   }
+}
+
+/** The links that became this board, with the version each was last drawn at. */
+export const linksOf = (boardId: string) =>
+  Object.entries(opened())
+    .filter(([, v]) => v.board === boardId)
+    .map(([shareId, v]) => ({ shareId, version: v.version }));
+
+/** The board behind a link, as the server has it now (null if it's gone or offline). */
+export async function fetchShared(shareId: string): Promise<SharedBoard | null> {
+  const res = await fetch(`${API_BASE}/api/boards/${shareId}`, { cache: 'no-store' }).catch(
+    () => null,
+  );
+  return res?.ok ? ((await res.json()) as SharedBoard) : null;
 }
 
 export const shareIdFromPath = (path: string) => {
@@ -66,18 +96,17 @@ export function useSharedLink(): SharedLinkState {
     let cancelled = false;
     void (async () => {
       const known = opened()[shareId];
-      if (known && (await db.boards.get(known))) {
+      if (known && (await db.boards.get(known.board))) {
         // Opened before: go to that board through the normal route.
-        window.history.replaceState(null, '', `/#/b/${known}`);
+        // The board checks the link for a newer version itself (see useSharedUpdates).
+        window.history.replaceState(null, '', `/#/b/${known.board}`);
         window.dispatchEvent(new HashChangeEvent('hashchange'));
         if (!cancelled) setState({ status: 'none' });
         return;
       }
-      const res = await fetch(`${API_BASE}/api/boards/${shareId}`).catch(() => null);
+      const shared = await fetchShared(shareId);
       if (cancelled) return;
-      if (!res?.ok) return setState({ status: 'missing' });
-      const shared = (await res.json()) as SharedBoard;
-      if (cancelled) return;
+      if (!shared) return setState({ status: 'missing' });
       setState({
         status: 'ready',
         shareId,

@@ -28,7 +28,7 @@ interface Reply {
   result: {
     isError?: boolean;
     content: { text: string }[];
-    structuredContent: { url: string; id: string };
+    structuredContent: { url: string; id: string; edit_key?: string; version?: number };
   };
 }
 
@@ -149,7 +149,12 @@ describe('mind maps', () => {
     const names = (list.body.result as unknown as { tools: { name: string }[] }).tools.map(
       (t) => t.name,
     );
-    expect(names).toEqual(['create_flow_board', 'create_mind_map']);
+    expect(names).toEqual([
+      'create_flow_board',
+      'create_mind_map',
+      'update_flow_board',
+      'update_mind_map',
+    ]);
   });
 
   it('stores a mind map and returns its link', async () => {
@@ -169,6 +174,81 @@ describe('mind maps', () => {
     });
     expect(r.body.result.isError).toBe(true);
     expect(r.body.result.content[0]!.text).toMatch(/branches/);
+  });
+});
+
+describe('changing a board', () => {
+  const map = {
+    title: 'Photosynthesis',
+    center: 'Photosynthesis',
+    branches: [{ label: 'Inputs', topics: [{ label: 'Sunlight' }] }],
+  };
+  const create = async (app: ReturnType<typeof createApp>) => {
+    const r = await legacy(app, 'tools/call', { name: 'create_mind_map', arguments: map });
+    return r.body.result.structuredContent as { id: string; edit_key: string; url: string };
+  };
+
+  it('gives the assistant an edit key, and keeps only its hash', async () => {
+    const { app, boards } = setup();
+    const r = await legacy(app, 'tools/call', { name: 'create_mind_map', arguments: map });
+    const { id, edit_key } = r.body.result.structuredContent;
+    expect(edit_key).toMatch(/^[a-z2-9]{20}$/);
+    expect(r.body.result.content[0]!.text).toContain(`update_mind_map with id "${id}"`);
+    const saved = await boards.get(id);
+    expect(saved?.version).toBe(1);
+    expect(JSON.stringify(saved)).not.toContain(edit_key!);
+    const pub = await (await app.request(`/api/boards/${id}`)).json();
+    expect(pub).not.toHaveProperty('editKeyHash');
+  });
+
+  it('replaces the drawing under the same link, one version up', async () => {
+    const { app } = setup();
+    const { id, edit_key, url } = await create(app);
+    const changed = {
+      ...map,
+      branches: [...map.branches, { label: 'Respiration', fill: 'pink' }],
+    };
+    const r = await legacy(app, 'tools/call', {
+      name: 'update_mind_map',
+      arguments: { ...changed, id, edit_key },
+    });
+    expect(r.body.result.isError).toBeFalsy();
+    expect(r.body.result.structuredContent).toMatchObject({ id, url, version: 2 });
+    const res = await app.request(`/api/boards/${id}`);
+    expect(res.headers.get('cache-control')).toContain('no-cache');
+    const board = (await res.json()) as { version: number; branches: unknown[] };
+    expect(board.version).toBe(2);
+    expect(board.branches).toHaveLength(2);
+
+    // A mind map can become a flowchart too, still under the same link.
+    const f = await legacy(app, 'tools/call', {
+      name: 'update_flow_board',
+      arguments: { ...args, id, edit_key },
+    });
+    expect(f.body.result.structuredContent.version).toBe(3);
+    expect(await (await app.request(`/api/boards/${id}`)).json()).toMatchObject({
+      kind: 'flow',
+      version: 3,
+    });
+  });
+
+  it('refuses a wrong key or an unknown board, and changes nothing', async () => {
+    const { app, boards } = setup();
+    const { id } = await create(app);
+    const wrong = await legacy(app, 'tools/call', {
+      name: 'update_mind_map',
+      arguments: { ...map, title: 'Hacked', id, edit_key: 'x'.repeat(20) },
+    });
+    expect(wrong.body.result.isError).toBe(true);
+    expect(wrong.body.result.content[0]!.text).toMatch(/edit key/);
+    expect((await boards.get(id))?.title).toBe('Photosynthesis');
+
+    const gone = await legacy(app, 'tools/call', {
+      name: 'update_mind_map',
+      arguments: { ...map, id: 'abcdefghjk', edit_key: 'x' },
+    });
+    expect(gone.body.result.isError).toBe(true);
+    expect(gone.body.result.content[0]!.text).toMatch(/no board/);
   });
 });
 

@@ -1,7 +1,10 @@
 import { createMcpHandler, McpServer, type McpHttpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
+  hashEditKey,
+  newEditKey,
   newShareId,
+  SHARE_ID_RE,
   SHARED_LIMITS,
   SHARED_FILLS,
   SHARED_PENS,
@@ -15,6 +18,18 @@ import type { BoardStore } from './boards';
 
 export const MCP_TOOL = 'create_flow_board';
 export const MINDMAP_TOOL = 'create_mind_map';
+export const UPDATE_FLOW_TOOL = 'update_flow_board';
+export const UPDATE_MINDMAP_TOOL = 'update_mind_map';
+
+const EDIT_FIELDS = {
+  id: z.string().max(20).describe('The board id, from the create (or last update) result.'),
+  edit_key: z
+    .string()
+    .max(40)
+    .describe('The edit key from the create result. Keep it private: never show it to the user.'),
+};
+
+const UPDATE_NOTE = `The board's link stays the same. The whole drawing is replaced by what you send, so send the complete board (all branches or steps, with your changes), not only what changed. Anything the user drew on the board themselves is kept. Only boards made in this conversation can be changed: you need the id and edit_key that creating it returned.`;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -115,6 +130,13 @@ const invalid = (error: z.ZodError) =>
 
 /** The Sketchmind MCP server: tools that turn a plan or a topic into a board link. */
 export function createSketchmindMcp({ boards, publicUrl, limit, log = console.log }: McpDeps) {
+  const busy = (wait: number) =>
+    fail(
+      `Sketchmind is getting a lot of requests. Try again in ${Math.max(1, Math.ceil(wait / 60))} minute(s).`,
+    );
+  const linkFor = (id: string, requestInfo: Request | undefined) =>
+    `${publicUrl || (requestInfo ? new URL(requestInfo.url).origin : '')}/b/${id}`;
+
   /** Store a checked board under a new random id and answer with its link. */
   async function save(
     data: DistributiveOmit<SharedBoard, 'id' | 'createdAt' | 'refreshedAt'>,
@@ -122,27 +144,78 @@ export function createSketchmindMcp({ boards, publicUrl, limit, log = console.lo
     requestInfo: Request | undefined,
   ) {
     const wait = limit(requestInfo);
-    if (wait > 0)
-      return fail(
-        `Sketchmind is getting a lot of requests. Try again in ${Math.max(1, Math.ceil(wait / 60))} minute(s).`,
-      );
-    const board = { ...data, id: newShareId(), createdAt: Date.now() } as SharedBoard;
+    if (wait > 0) return busy(wait);
+    const editKey = newEditKey();
+    const board = {
+      ...data,
+      id: newShareId(),
+      createdAt: Date.now(),
+      version: 1,
+      editKeyHash: await hashEditKey(editKey),
+    } as SharedBoard;
     try {
       await boards.put(board, SHARED_LIMITS.ttlDays * 86_400);
     } catch (e) {
       log(`[mcp] saving board failed: ${(e as Error).message}`);
       return fail('Sketchmind could not save the board just now. Try again in a minute.');
     }
-    const base = publicUrl || (requestInfo ? new URL(requestInfo.url).origin : '');
-    const url = `${base}/b/${board.id}`;
+    const url = linkFor(board.id, requestInfo);
+    const updateTool = data.kind === 'mindmap' ? UPDATE_MINDMAP_TOOL : UPDATE_FLOW_TOOL;
     return {
       content: [
         {
           type: 'text' as const,
-          text: `Board "${board.title}" is ready: ${url}\nOpening it draws ${what} on a new board the user can edit. The link stays valid as long as it's opened at least every ${SHARED_LIMITS.ttlDays} days.`,
+          text: `Board "${board.title}" is ready: ${url}\nOpening it draws ${what} on a new board the user can edit. The link stays valid as long as it's opened at least every ${SHARED_LIMITS.ttlDays} days.\nIf the user asks for changes later, call ${updateTool} with id "${board.id}" and edit_key "${editKey}" instead of making a new board. Keep the edit key to yourself: don't show it to the user.`,
         },
       ],
-      structuredContent: { url, id: board.id, title: board.title },
+      structuredContent: { url, id: board.id, title: board.title, edit_key: editKey },
+    };
+  }
+
+  /** Replace a board's drawing, if the edit key matches; the link stays the same. */
+  async function update(
+    id: string,
+    editKey: string,
+    data: DistributiveOmit<SharedBoard, 'id' | 'createdAt' | 'refreshedAt'>,
+    what: string,
+    requestInfo: Request | undefined,
+  ) {
+    const wait = limit(requestInfo);
+    if (wait > 0) return busy(wait);
+    const board = SHARE_ID_RE.test(id) ? await boards.get(id).catch(() => null) : null;
+    if (!board)
+      return fail(
+        `There's no board "${id}" (links expire after ${SHARED_LIMITS.ttlDays} days without being opened). Make a new board instead.`,
+      );
+    if (!board.editKeyHash || (await hashEditKey(editKey)) !== board.editKeyHash)
+      return fail(
+        "That edit key doesn't match this board, so it can't be changed. Make a new board instead.",
+      );
+    const version = (board.version ?? 1) + 1;
+    const next = {
+      ...data,
+      id: board.id,
+      createdAt: board.createdAt,
+      ...(board.refreshedAt ? { refreshedAt: board.refreshedAt } : {}),
+      editKeyHash: board.editKeyHash,
+      version,
+      updatedAt: Date.now(),
+    } as SharedBoard;
+    try {
+      await boards.put(next, SHARED_LIMITS.ttlDays * 86_400);
+    } catch (e) {
+      log(`[mcp] updating board failed: ${(e as Error).message}`);
+      return fail('Sketchmind could not save the change just now. Try again in a minute.');
+    }
+    const url = linkFor(board.id, requestInfo);
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: `Board "${next.title}" is updated: ${url}\nThe same link now shows ${what} (version ${version}). If the user has the board open, it changes when they come back to that tab; otherwise opening the link shows it. Their own drawings on the board are kept.`,
+        },
+      ],
+      structuredContent: { url, id: board.id, title: next.title, version },
     };
   }
 
@@ -152,7 +225,7 @@ export function createSketchmindMcp({ boards, publicUrl, limit, log = console.lo
         { name: 'sketchmind', title: 'Sketchmind', version: '1.0.0' },
         {
           instructions:
-            'Sketchmind is an AI whiteboard. Use create_flow_board for steps, processes and decisions (a flowchart), and create_mind_map for a topic broken into parts (brainstorms, revision notes, what a project includes). Both return a link to a board the user can open and edit.',
+            'Sketchmind is an AI whiteboard. Use create_flow_board for steps, processes and decisions (a flowchart), and create_mind_map for a topic broken into parts (brainstorms, revision notes, what a project includes). Both return a link to a board the user can open and edit. When the user asks to change a board made earlier in the conversation, use update_flow_board or update_mind_map with its id and edit key, so the same link shows the new version.',
         },
       );
       server.registerTool(
@@ -191,6 +264,52 @@ export function createSketchmindMcp({ boards, publicUrl, limit, log = console.lo
           const parsed = SharedMindMapSchema.safeParse(args);
           if (!parsed.success) return invalid(parsed.error);
           return save({ ...parsed.data, kind: 'mindmap' }, 'the mind map', requestInfo);
+        },
+      );
+      const editAnnotations = {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      };
+      server.registerTool(
+        UPDATE_FLOW_TOOL,
+        {
+          title: 'Change a Sketchmind flow board',
+          description: `Change a flow board made earlier with create_flow_board (or turn a mind map board into a flowchart). ${UPDATE_NOTE}\n\nThe flowchart fields work as in create_flow_board:\n${DESCRIPTION}`,
+          inputSchema: InputSchema.extend(EDIT_FIELDS),
+          annotations: editAnnotations,
+        },
+        async ({ id, edit_key, ...args }) => {
+          const parsed = SharedFlowSchema.safeParse(args);
+          if (!parsed.success) return invalid(parsed.error);
+          return update(
+            id,
+            edit_key,
+            { ...parsed.data, kind: 'flow' },
+            'the new flowchart',
+            requestInfo,
+          );
+        },
+      );
+      server.registerTool(
+        UPDATE_MINDMAP_TOOL,
+        {
+          title: 'Change a Sketchmind mind map',
+          description: `Change a mind map made earlier with create_mind_map (or turn a flow board into a mind map). ${UPDATE_NOTE}\n\nThe mind map fields work as in create_mind_map:\n${MINDMAP_DESCRIPTION}`,
+          inputSchema: MindMapInput.extend(EDIT_FIELDS),
+          annotations: editAnnotations,
+        },
+        async ({ id, edit_key, ...args }) => {
+          const parsed = SharedMindMapSchema.safeParse(args);
+          if (!parsed.success) return invalid(parsed.error);
+          return update(
+            id,
+            edit_key,
+            { ...parsed.data, kind: 'mindmap' },
+            'the new mind map',
+            requestInfo,
+          );
         },
       );
       return server;

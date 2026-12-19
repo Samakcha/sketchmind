@@ -7,6 +7,7 @@ import {
   ChatRequestSchema,
   IdeaRequestSchema,
   minIdeaLength,
+  publicBoard,
   cheapGapChecks,
   graphToText,
   type AIErrorCode,
@@ -381,8 +382,9 @@ export function createApp({
         .put({ ...board, refreshedAt: now }, SHARED_LIMITS.ttlDays * 86_400)
         .catch((e: Error) => log(`[boards] refresh failed: ${e.message}`));
     }
-    c.header('cache-control', 'private, max-age=300');
-    return c.json(board);
+    // Short cache: the assistant can change a board, and the app checks back for that.
+    c.header('cache-control', 'private, no-cache');
+    return c.json(publicBoard(board));
   });
 
   // The Sketchmind MCP: AI assistants (Claude, ChatGPT, ...) call it to turn a plan into a board link.

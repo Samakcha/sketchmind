@@ -2,7 +2,7 @@ import { convertToExcalidrawElements } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { SharedMindMap } from '@sketchmind/shared';
 import type { ExcalidrawAPI } from './canvasOps';
-import { boxStyle, penHex, placeWithTitle } from './drawFlow';
+import { boxStyle, penHex, placeWithTitle, type PlaceOptions } from './drawFlow';
 import { THEMES, type BoardTheme } from '../theme/blueprint';
 import { FONT, layoutMindMap, type MapNode } from './mindMapLayout';
 
@@ -63,6 +63,7 @@ export async function drawMindMap(
   map: SharedMindMap,
   title: string,
   theme: BoardTheme,
+  place: PlaceOptions = {},
 ) {
   await fontsReady();
   const { nodes } = layoutMindMap(map, measure);
@@ -151,5 +152,5 @@ export async function drawMindMap(
     console.warn('[sketchmind] mind map not drawn, bad shapes:', bad.slice(0, 5));
     return false;
   }
-  return placeWithTitle(api, drawn, title, ink, 'center');
+  return placeWithTitle(api, drawn, title, ink, 'center', place);
 }

@@ -41,7 +41,9 @@ import { AIPanel, type SelectionInfo } from '../ai/AIPanel';
 import { useAI, type AIRun } from '../ai/useAI';
 import { useChat } from '../ai/useChat';
 import { IdeaDialog, type IdeaPlan } from '../ai/IdeaDialog';
-import { drawFlow } from './drawFlow';
+import { drawFlow, shareOf } from './drawFlow';
+import { drawShared } from './drawShared';
+import { fetchShared, linksOf, rememberShared } from '../app/sharedLink';
 import { drawMindMap } from './drawMindMap';
 import { BoardsModal } from '../boards/BoardList';
 import {
@@ -849,10 +851,7 @@ export function BoardView({
       {
         text: sharedBoardText(b),
         title: b.title,
-        draw: async (a, theme, title) =>
-          b.kind === 'mindmap'
-            ? drawMindMap(a, b, title, theme)
-            : drawFlow(a, b.mermaid, title, theme, b.colors, b.fills),
+        draw: (a, theme, title) => drawShared(a, b, title, theme, { share: b.id }),
       },
       {
         question: `${b.kind === 'mindmap' ? 'Draw this mind map' : 'Draw this plan'}: ${b.title}`,
@@ -860,6 +859,65 @@ export function BoardView({
       },
     );
   }, [initialBoard, api, chat.loaded, applyPlan]);
+
+  // A link the assistant has changed since this board was made from it: swap
+  // the old drawing for the new one, in the same place, and keep everything
+  // else. Checked when the board opens and whenever the tab comes back into view.
+  const checking = useRef(false);
+  useEffect(() => {
+    if (!api || !chat.loaded) return;
+    let lastCheck = 0;
+    const check = async () => {
+      if (checking.current || document.visibilityState !== 'visible') return;
+      if (Date.now() - lastCheck < 5000) return;
+      lastCheck = Date.now();
+      checking.current = true;
+      try {
+        for (const link of linksOf(board.id)) {
+          const b = await fetchShared(link.shareId);
+          const version = b?.version ?? 1;
+          if (!b || version <= link.version) continue;
+          rememberShared(link.shareId, board.id, version);
+          await applyPlan(
+            {
+              text: sharedBoardText(b),
+              title: b.title,
+              draw: async (a, theme, title) => {
+                const old = a.getSceneElements().filter((el) => shareOf(el) === link.shareId);
+                const at = old.length ? (([x, y]) => ({ x, y }))(getCommonBounds(old)) : undefined;
+                if (old.length) {
+                  const gone = new Set(old.map((el) => el.id));
+                  a.updateScene({
+                    elements: a
+                      .getSceneElementsIncludingDeleted()
+                      .map((el) =>
+                        gone.has(el.id) ? newElementWith(el, { isDeleted: true }) : el,
+                      ),
+                    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+                  });
+                }
+                return drawShared(a, b, title, theme, { share: link.shareId, at });
+              },
+            },
+            {
+              question: `Your assistant updated this board: ${b.title}`,
+              scopeLabel: 'Shared link',
+            },
+          );
+        }
+      } finally {
+        checking.current = false;
+      }
+    };
+    void check();
+    const onVisible = () => void check();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [api, chat.loaded, board.id, applyPlan]);
   const openDialog = useCallback(
     (name: 'imageExport' | 'jsonExport' | 'help') =>
       api?.updateScene({ appState: { openDialog: { name } } }),

@@ -65,6 +65,7 @@ export async function drawFlow(
   theme: BoardTheme,
   colors: Record<string, PenColor['id']> = {},
   fills: Partial<Record<string, SharedFill>> = {},
+  place: PlaceOptions = {},
 ): Promise<boolean> {
   // Loaded on first use: the converter is large.
   const { parseMermaidToExcalidraw } = await import('@excalidraw/mermaid-to-excalidraw');
@@ -102,8 +103,19 @@ export async function drawFlow(
     ...el,
     roughness: 1,
   })) as ExcalidrawElement[];
-  return placeWithTitle(api, flow, title, ink);
+  return placeWithTitle(api, flow, title, ink, 'left', place);
 }
+
+export interface PlaceOptions {
+  /** Where the drawing's top-left should go (if it's free), e.g. where its last version was. */
+  at?: { x: number; y: number };
+  /** Marks every element as part of the drawing of this shared link, so an update can replace it. */
+  share?: string;
+}
+
+/** The shared link an element was drawn for, if any. */
+export const shareOf = (el: ExcalidrawElement): string | undefined =>
+  (el.customData as { sketchmindShare?: string } | undefined)?.sketchmindShare;
 
 /**
  * Put a drawing on the board with its title above it, next to what's already
@@ -115,6 +127,7 @@ export function placeWithTitle(
   title: string,
   ink: string,
   align: 'left' | 'center' = 'left',
+  { at, share }: PlaceOptions = {},
 ) {
   const [fx, fy, fx2] = getCommonBounds(drawing);
   const heading = title.trim()
@@ -132,7 +145,9 @@ export function placeWithTitle(
     return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
   });
   let start: { x: number; y: number };
-  if (existing.length) {
+  if (at) {
+    start = at;
+  } else if (existing.length) {
     const [, minY, maxX] = getCommonBounds(existing);
     start = { x: maxX + 120, y: minY };
   } else {
@@ -149,7 +164,12 @@ export function placeWithTitle(
     console.warn('[sketchmind] drawing not placed, bad bounds:', { gx, gy, gx2, gy2, dx, dy });
     return false;
   }
-  const placed = group.map((el) => ({ ...el, x: el.x + dx, y: el.y + dy }));
+  const placed = group.map((el) => ({
+    ...el,
+    x: el.x + dx,
+    y: el.y + dy,
+    ...(share ? { customData: { ...el.customData, sketchmindShare: share } } : {}),
+  }));
 
   api.updateScene({
     elements: [...api.getSceneElementsIncludingDeleted(), ...placed],

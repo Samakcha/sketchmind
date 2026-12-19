@@ -190,13 +190,18 @@ as Upstash Redis or Cloudflare KV.
 ## Sketchmind MCP: boards from Claude, ChatGPT and others
 
 The server is also an MCP server at `/mcp` (on the live site:
-`https://sketchmind.samakcha.workers.dev/mcp`). It has two tools:
+`https://sketchmind.samakcha.workers.dev/mcp`). It has four tools:
 
 - `create_flow_board`: a title, next steps and a Mermaid flowchart, for steps and decisions. Boxes can
   get a pen colour (white, black/blue, orange) and a background (pastel yellow, green, blue, pink, or
   hatching).
 - `create_mind_map`: a central idea, branches, topics and details, for brainstorms and revision notes.
   Each branch can have its own pen and background.
+- `update_flow_board` and `update_mind_map`: change a board made earlier in the same conversation.
+  Creating a board gives the assistant a private edit key (the server keeps only its SHA-256 hash);
+  with the board id and that key, the assistant can replace the drawing, and the link stays the same.
+  The app checks the link when the board opens and whenever its tab comes back into view, swaps the
+  old drawing for the new one in the same place, and keeps anything the user drew themselves.
 
 Each returns a link like `…/b/x7k2pq9m4t`. Opening the link draws the board (as normal, editable
 shapes) on a new board and puts the steps or outline in the chat. The board is copied into that

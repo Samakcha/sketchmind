@@ -86,7 +86,7 @@ export function App() {
           isDraft
           initialBoard={initialBoard}
           onCreated={(id) => {
-            rememberShared(shareId, id);
+            rememberShared(shareId, id, initialBoard.version ?? 1);
             window.history.replaceState(null, '', `/#/b/${id}`);
           }}
           onOpenBoard={go.board}

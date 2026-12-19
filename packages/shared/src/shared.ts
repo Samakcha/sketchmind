@@ -40,8 +40,22 @@ export const SHARE_ID_RE = new RegExp(`^[${ID_ALPHABET}]{${ID_LENGTH}}$`);
 
 /** Web Crypto, present in browsers, Workers and Node 20+ (the shared package has no DOM types). */
 const webCrypto = (
-  globalThis as unknown as { crypto: { getRandomValues<T extends Uint8Array>(a: T): T } }
+  globalThis as unknown as {
+    crypto: {
+      getRandomValues<T extends Uint8Array>(a: T): T;
+      subtle: { digest(alg: string, data: Uint8Array): Promise<ArrayBuffer> };
+    };
+  }
 ).crypto;
+
+/** A secret that lets whoever made a board (the assistant) change it later. */
+export const newEditKey = () => `${newShareId()}${newShareId()}`;
+
+/** Edit keys are stored only as a SHA-256 hash, never as they are. */
+export async function hashEditKey(key: string): Promise<string> {
+  const digest = await webCrypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 export function newShareId(): string {
   const bytes = webCrypto.getRandomValues(new Uint8Array(ID_LENGTH));
@@ -194,7 +208,20 @@ export type SharedBoard = (
   createdAt: number;
   /** Last time opening the link restarted its clock. */
   refreshedAt?: number;
+  /** Goes up by one each time the assistant changes the board (1, or missing, at first). */
+  version?: number;
+  /** When the assistant last changed it. */
+  updatedAt?: number;
+  /** SHA-256 of the edit key. Stays on the server: never sent to the app. */
+  editKeyHash?: string;
 };
+
+/** A board as the app gets it: everything but the edit key's hash. */
+export function publicBoard(b: SharedBoard): SharedBoard {
+  const { editKeyHash: _hidden, ...rest } = b;
+  void _hidden;
+  return rest as SharedBoard;
+}
 
 /** The mind map as a Markdown outline, for the chat. */
 export function mindMapToMarkdown(
