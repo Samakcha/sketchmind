@@ -39,8 +39,10 @@ export const HOLD_MS = 600;
 const HOLD_SLOP = 6;
 const START = { x: 96, y: 64 };
 const FLIP_MS = 600;
-/** How far (px) the corner is pulled before the note comes away from the pad. */
-const DETACH = 90;
+/** Pulling the corner this far (px) from where it was grabbed peels the whole note. */
+const FULL_PULL = 240;
+/** Share of the peel at which the last of the glue lets go and the note comes away. */
+const DETACH_AT = 0.9;
 
 /** A note's slight tilt once stuck on the board (−2.5° to 2.5°), the same every time. */
 function tiltOf(id: string) {
@@ -57,6 +59,8 @@ interface Held {
   grab: { x: number; y: number };
   rot: number;
   carry: boolean;
+  /** Where it came away from, relative to where it is now (it glides from there). */
+  from?: { dx: number; dy: number };
 }
 
 export interface NotesHandle {
@@ -255,7 +259,29 @@ export const NotesLayer = forwardRef<
     let ended = false;
     let flip: Flip | null = null;
 
+    // The peel eases after the pointer instead of jumping with it.
+    let target = REST;
+    let shown = REST;
+    let raf = 0;
+    const tick = () => {
+      raf = 0;
+      if (!flip || carrying) return;
+      shown += (target - shown) * 0.28;
+      if (Math.abs(target - shown) < 0.4) shown = target;
+      flip.set(shown);
+      if (shown !== target) raf = requestAnimationFrame(tick);
+    };
+    const aim = (s: number) => {
+      target = s;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    // How far the note is peeled: the corner follows the pointer, and pulling
+    // away from the pad in any direction peels it further.
+    const peelFor = (f: Flip, x: number, y: number) =>
+      Math.max(f.fromPoint(x, y), REST + (Math.hypot(x - x0, y - y0) / FULL_PULL) * (f.end - REST));
+
     const stop = () => {
+      cancelAnimationFrame(raf);
       document.documentElement.classList.remove('sm-grabbing');
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', release);
@@ -266,49 +292,25 @@ export const NotesLayer = forwardRef<
       setPad(() => before);
       setHeld(null);
     };
-    const move = (ev: PointerEvent) => {
-      if (ended) return;
-      last = { x: ev.clientX, y: ev.clientY };
-      const dist = Math.hypot(ev.clientX - x0, ev.clientY - y0);
-      if (!started) {
-        if (dist < 4) return;
-        started = true;
-        flip = reduced() ? null : prepareFlip(el, NOTE_PAPER[page.color].back);
-        const copy = el.querySelector<HTMLTextAreaElement>('.sm-flip textarea');
-        if (copy) copy.value = page.text;
-        // Underneath, the pad already shows the next note.
-        flushSync(() => {
-          setHeld({ page, left: rect.left, top: rect.top, grab, rot, carry: false });
-          setPad((s) => peelPage(s, page.id, { x: 0, y: 0, rot }));
-        });
-      }
-      if (!carrying) {
-        if (flip) flip.set(Math.max(REST, flip.fromPoint(ev.clientX, ev.clientY)));
-        if (flip && dist < DETACH) return;
-        // It comes away from the pad.
-        carrying = true;
-        flip?.dispose();
-        flip = null;
-      }
+    const follow = () => setHeld((h) => h && { ...h, left: last.x - grab.x, top: last.y - grab.y });
+    /**
+     * The last of the glue lets go: the page finishes curling off the pad and
+     * the note lifts away from where it was, gliding into your hand.
+     */
+    const detach = () => {
+      carrying = true;
+      cancelAnimationFrame(raf);
+      const f = flip;
+      flip = null;
+      const left = last.x - grab.x;
+      const top = last.y - grab.y;
       setHeld(
-        (h) => h && { ...h, carry: true, left: ev.clientX - grab.x, top: ev.clientY - grab.y },
+        (h) =>
+          h && { ...h, carry: true, left, top, from: { dx: rect.left - left, dy: rect.top - top } },
       );
+      if (f) void f.animate(f.end, 180).then(() => f.dispose());
     };
-    const release = () => {
-      if (ended) return;
-      ended = true;
-      stop();
-      if (!started) return nudge(corner); // a click: the corner has to be pulled
-      if (!carrying) {
-        const f = flip;
-        if (!f) return putBack();
-        const ms = Math.max(250, (FLIP_MS * (f.progress - REST)) / f.end);
-        void f.animate(REST, ms).then(() => {
-          flushSync(putBack);
-          afterPaint(() => f.dispose());
-        });
-        return;
-      }
+    const drop = () => {
       // Dropped back on the pad: it goes back on top.
       const pad = pageRef.current?.getBoundingClientRect();
       if (pad && last.x > pad.left && last.x < pad.right && last.y > pad.top && last.y < pad.bottom)
@@ -325,6 +327,51 @@ export const NotesLayer = forwardRef<
       });
       settle(page.id);
       history.current.note('peel', page.id, spot);
+    };
+
+    const move = (ev: PointerEvent) => {
+      if (ended) return;
+      last = { x: ev.clientX, y: ev.clientY };
+      if (!started) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+        started = true;
+        flip = reduced() ? null : prepareFlip(el, NOTE_PAPER[page.color].back);
+        const copy = el.querySelector<HTMLTextAreaElement>('.sm-flip textarea');
+        if (copy) copy.value = page.text;
+        // Underneath, the pad already shows the next note.
+        flushSync(() => {
+          setHeld({ page, left: rect.left, top: rect.top, grab, rot, carry: false });
+          setPad((s) => peelPage(s, page.id, { x: 0, y: 0, rot }));
+        });
+      }
+      if (!carrying) {
+        if (!flip) return detach();
+        aim(peelFor(flip, ev.clientX, ev.clientY));
+        // Peeled all the way: it comes off.
+        if (target >= flip.end * DETACH_AT) detach();
+        return;
+      }
+      follow();
+    };
+    const release = () => {
+      if (ended) return;
+      ended = true;
+      stop();
+      if (!started) return nudge(corner); // a click: the corner has to be pulled
+      if (carrying) return drop();
+      const f = flip;
+      if (!f) return putBack();
+      if (target >= f.end * 0.5) {
+        // More than half way off: it finishes coming off and sticks there.
+        detach();
+        return drop();
+      }
+      // Not far enough: the paper lays back down on the pad.
+      const ms = Math.max(260, (FLIP_MS * (shown - REST)) / f.end);
+      void f.animate(REST, ms).then(() => {
+        flushSync(putBack);
+        afterPaint(() => f.dispose());
+      });
     };
 
     document.documentElement.classList.add('sm-grabbing');
@@ -673,6 +720,8 @@ export const NotesLayer = forwardRef<
             ['--gx' as string]: `${held.grab.x}px`,
             ['--gy' as string]: `${held.grab.y}px`,
             ['--rot' as string]: `${held.rot}deg`,
+            ['--fdx' as string]: `${held.from?.dx ?? 0}px`,
+            ['--fdy' as string]: `${held.from?.dy ?? 0}px`,
           }}
           aria-hidden
         >

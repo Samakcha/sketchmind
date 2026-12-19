@@ -2240,11 +2240,11 @@ html.sm-grabbing * {
   transform-origin: var(--gx) var(--gy);
   transform: rotate(var(--rot)) scale(calc(var(--z) * 1.05));
   filter: drop-shadow(0 24px 20px rgb(0 0 0 / 0.32)) drop-shadow(0 3px 4px rgb(0 0 0 / 0.2));
-  animation: sm-lift-off 0.22s ease-out;
+  animation: sm-lift-off 0.32s cubic-bezier(0.22, 0.8, 0.25, 1);
 }
 @keyframes sm-lift-off {
   from {
-    transform: rotate(0deg) scale(1);
+    transform: translate(var(--fdx), var(--fdy)) rotate(0deg) scale(1);
     filter: drop-shadow(0 12px 10px rgb(0 0 0 / 0.28));
   }
 }
