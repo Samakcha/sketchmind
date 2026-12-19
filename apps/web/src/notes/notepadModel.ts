@@ -59,3 +59,13 @@ export function restorePage(s: PadState, id?: string): PadState {
     current: index,
   };
 }
+
+/**
+ * The page after this one. Past the last note the pad never runs out: a fresh
+ * note comes up, as long as the one on top has something written on it.
+ */
+export function nextPage(s: PadState): PadState | null {
+  if (s.current + 1 < s.pages.length) return goTo(s, s.current + 1);
+  const page = s.pages[s.current];
+  return page && page.text.trim() ? addPage(s) : null;
+}

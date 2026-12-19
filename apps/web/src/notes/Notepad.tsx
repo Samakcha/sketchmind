@@ -34,12 +34,19 @@ export const Notepad = forwardRef<
     onColor: (id: string, color: NoteColor) => void;
     onGo: (index: number) => void;
     onAdd: () => void;
+    /** Turn to the next note (keyboard on the corner). */
+    onNext: () => void;
+    /** Pointer down on the curled corner: pull it to turn the page. */
+    onPullCorner: (e: React.PointerEvent<HTMLButtonElement>) => void;
     onBin: (id: string) => void;
   }
 >(function Notepad(props, noteRef) {
   const { pos, pages, current, onMove } = props;
   const page = pages[current];
   const color = page?.color ?? 'yellow';
+  const hasNext = current + 1 < pages.length;
+  // The sheets showing under this one: the next notes' colours, or this one's.
+  const under = [1, 2].map((k) => pages[current + k]?.color ?? color);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
 
   const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -71,6 +78,17 @@ export const Notepad = forwardRef<
       data-notepad
     >
       <div className="sm-sticky-shadow">
+        {/* The rest of the pad under the top note: there's always another page. */}
+        {under
+          .map((c, i) => (
+            <div
+              key={i}
+              className="sm-sticky-under"
+              style={{ ['--k' as string]: i + 1, background: NOTE_PAPER[c].paper }}
+              aria-hidden
+            />
+          ))
+          .reverse()}
         <div
           ref={noteRef}
           className="sm-sticky"
@@ -129,14 +147,19 @@ export const Notepad = forwardRef<
               </button>
             </div>
           )}
-          <button
-            type="button"
-            className="sm-sticky-curl"
-            onClick={() => props.onGo(current + 1 < pages.length ? current + 1 : 0)}
-            disabled={pages.length < 2}
-            aria-label="Turn to the next note"
-            title={pages.length > 1 ? 'Next note' : undefined}
-          />
+          {page && (
+            <button
+              type="button"
+              className="sm-sticky-curl"
+              onPointerDown={props.onPullCorner}
+              // Pointer clicks are handled on pointer down; this is the keyboard.
+              onClick={(e) => e.detail === 0 && props.onNext()}
+              aria-label={hasNext ? 'Turn to the next note' : 'Start a new note'}
+              title={
+                hasNext ? 'Pull the corner for the next note' : 'Pull the corner for a new note'
+              }
+            />
+          )}
         </div>
       </div>
 

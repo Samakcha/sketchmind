@@ -13,7 +13,7 @@ import { LuTrash2 } from 'react-icons/lu';
 import { getSceneVersion } from '@excalidraw/excalidraw';
 import { db, type NoteColor } from '../boards/db';
 import type { ExcalidrawAPI } from '../canvas/canvasOps';
-import { afterPaint, prepareFlip } from '../canvas/flip';
+import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from '../canvas/flip';
 import { crumpleIntoBin, unfoldFromBin } from './crumple';
 import { Bin } from './Bin';
 import { NOTE_PAPER, Notepad, PAD_W } from './Notepad';
@@ -24,6 +24,7 @@ import {
   binPage,
   emptyPad,
   goTo,
+  nextPage,
   restorePage,
   updatePage,
   type PadState,
@@ -35,6 +36,8 @@ export const HOLD_MS = 600;
 const HOLD_SLOP = 6;
 const START = { x: 96, y: 64 };
 const FLIP_MS = 600;
+/** How far across the note the corner must be pulled before the page turns. */
+const PULL_COMMIT = 0.45;
 
 export interface NotesHandle {
   /** Show or hide the notepad (the top bar's Notes button). */
@@ -152,6 +155,89 @@ export const NotesLayer = forwardRef<
     if (i === padRef.current.current || i < 0 || i >= padRef.current.pages.length) return;
     turnPage(() => setPad((s) => goTo(s, i)));
   };
+  const nudge = (el: HTMLElement) => {
+    el.classList.remove('sm-corner-nudge');
+    void el.offsetWidth;
+    el.classList.add('sm-corner-nudge');
+  };
+  /** The next note, or a new one after the last. */
+  const turnForward = (corner?: HTMLElement) => {
+    const after = nextPage(padRef.current);
+    if (!after) return corner && nudge(corner);
+    turnPage(() => setPad(() => after));
+  };
+  /**
+   * Pulling the curled corner, like the board's: the page follows the pointer
+   * the whole way. Let go past PULL_COMMIT and it turns over; otherwise it
+   * lays back down. A click without pulling just turns the page.
+   */
+  const pullCorner = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || busy.current || isFlipping()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const corner = e.currentTarget;
+    const before = padRef.current;
+    const after = nextPage(before);
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let flip: Flip | null = null;
+    let ended = false;
+    let pulled = 0;
+
+    const stop = () => {
+      document.documentElement.classList.remove('sm-grabbing');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      window.removeEventListener('blur', release);
+    };
+    const finish = (turn: boolean) => {
+      if (ended) return;
+      ended = true;
+      stop();
+      if (!flip) return turnForward(corner);
+      const f = flip;
+      if (turn) {
+        const left = 1 - f.progress / f.end;
+        void f.animate(f.end, Math.max(250, FLIP_MS * left)).then(() => f.dispose());
+      } else {
+        const ms = Math.max(250, (FLIP_MS * (f.progress - REST)) / f.end);
+        void f.animate(REST, ms).then(() => {
+          setPad(() => before);
+          afterPaint(() => f.dispose());
+        });
+      }
+    };
+    const move = (ev: PointerEvent) => {
+      if (ended) return;
+      if (!flip) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+        const el = pageRef.current;
+        const page = before.pages[before.current];
+        flip =
+          after && el && page && !reduced() ? prepareFlip(el, NOTE_PAPER[page.color].back) : null;
+        if (!flip) {
+          ended = true;
+          stop();
+          if (!after) nudge(corner);
+          return;
+        }
+        const copy = el!.querySelector<HTMLTextAreaElement>('.sm-flip textarea');
+        if (copy) copy.value = page!.text;
+        flushSync(() => setPad(() => after!));
+      }
+      flip.set(Math.max(REST, flip.fromPoint(ev.clientX, ev.clientY)));
+      pulled = flip.share(ev.clientX, ev.clientY);
+    };
+    const release = () => finish(!!flip && pulled >= PULL_COMMIT);
+
+    document.documentElement.classList.add('sm-grabbing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('blur', release);
+  };
+
   const newPage = () => {
     if (!padRef.current.pages.length) return setPad((s) => addPage(s));
     turnPage(() => setPad((s) => addPage(s)));
@@ -363,7 +449,8 @@ export const NotesLayer = forwardRef<
       )
         typing.blur();
       if (e.button !== 0 || !e.isPrimary) return;
-      const onNote = !!t.closest('[data-note-page]');
+      // The curled corner is for pulling the page over, not for the circle menu.
+      const onNote = !!t.closest('[data-note-page]') && !t.closest('.sm-sticky-curl');
       const onCanvas = t.tagName === 'CANVAS' && !!t.closest('.excalidraw');
       if (!onNote && !onCanvas) return;
       if (onCanvas) {
@@ -450,6 +537,8 @@ export const NotesLayer = forwardRef<
             onColor={(id, color: NoteColor) => setPad((s) => updatePage(s, id, { color }))}
             onGo={go}
             onAdd={newPage}
+            onNext={() => turnForward()}
+            onPullCorner={pullCorner}
             onBin={(id) => void throwAway(id)}
           />
         )}

@@ -1772,6 +1772,7 @@ html.sm-grabbing * {
 }
 /* The note's shadow follows its cut corner (a box-shadow would be clipped away). */
 .sm-sticky-shadow {
+  position: relative;
   filter: drop-shadow(0 12px 10px rgb(0 0 0 / 0.28)) drop-shadow(0 2px 3px rgb(0 0 0 / 0.2));
 }
 /* A square sticky note: a darker sticky strip at the top, light falling across
@@ -1850,14 +1851,34 @@ html.sm-grabbing * {
   );
   clip-path: polygon(0 0, 100% 0, 100% 100%);
   border-radius: 0 0 0 100%;
-  cursor: pointer;
-  transition: filter 0.15s;
+  cursor: grab;
+  transform-origin: 0 100%;
+  transition:
+    filter 0.15s,
+    transform 0.15s;
+  touch-action: none;
 }
-.sm-sticky-curl:disabled {
-  cursor: default;
-}
-.sm-sticky-curl:hover:not(:disabled) {
+.sm-sticky-curl:hover {
   filter: brightness(1.06);
+  transform: scale(1.15);
+}
+.sm-sticky-curl.sm-corner-nudge {
+  animation: sm-curl-nudge 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes sm-curl-nudge {
+  40% {
+    transform: scale(1.45);
+  }
+}
+/* The pad under the top note: a couple of sheets peeking out at the bottom
+   and right edges, and through the curled corner. */
+.sm-sticky-under {
+  position: absolute;
+  inset: 0;
+  transform: translate(calc(var(--k) * 1.5px), calc(var(--k) * 3px));
+  background-image: linear-gradient(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.1)) !important;
+  background-blend-mode: multiply;
+  filter: brightness(calc(1 - var(--k) * 0.05));
 }
 .sm-sticky-pager {
   position: absolute;
