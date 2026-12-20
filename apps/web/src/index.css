@@ -1820,6 +1820,13 @@ html.sm-grabbing * {
   line-height: 27px;
   color: #2b2b2b;
 }
+/* Long notes still scroll by wheel, touch or keys, but without a scrollbar. */
+.sm-note-text {
+  scrollbar-width: none;
+}
+.sm-note-text::-webkit-scrollbar {
+  display: none;
+}
 .sm-note-text::placeholder {
   color: rgb(0 0 0 / 0.32);
 }
