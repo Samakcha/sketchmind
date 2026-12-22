@@ -6,7 +6,7 @@
 2. **AI assistant chat** in the AI panel: sees this board, a selection, or all boards; answers can point
    to shapes; chat history saved per board in the browser.
 3. **Onboarding**: welcome card (name, what you use it for), a short guided tour, and a
-   "draw your first flow" checklist that ends with the AI. Replayable from Menu → Help.
+   "draw your first flow" checklist that ends with the AI. The tour is replayable from the menu.
 4. **Memory** (built in, stored in the browser, behind one `MemoryStore` interface so Mem0 can be
    swapped in later):
    - running summary per board

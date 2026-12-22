@@ -3,17 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { EASE, ModalBackdrop, ModalPanel } from '../ui/motion';
 import { MORPH_CLOSE, MORPH_OPEN, useHoverOpen } from '../ui/useHoverOpen';
 
-export type MenuIcon =
-  | 'boards'
-  | 'idea'
-  | 'settings'
-  | 'save'
-  | 'export'
-  | 'image'
-  | 'help'
-  | 'tour'
-  | 'checklist'
-  | 'clear';
+export type MenuIcon = 'settings' | 'save' | 'export' | 'image' | 'tour' | 'checklist' | 'clear';
 
 export interface MenuItem {
   label: string;
@@ -25,8 +15,6 @@ export interface MenuItem {
 }
 
 const ICON_PATHS: Record<MenuIcon, string> = {
-  boards: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-  idea: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z',
   settings:
     'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4z',
   save: 'M12 4v11M7 10l5 5 5-5M5 20h14',
@@ -34,7 +22,6 @@ const ICON_PATHS: Record<MenuIcon, string> = {
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',
   tour: 'M4 18c3-9 9-12 15-11m0 0-3-3m3 3-3 3M5 21h.01',
   checklist: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
-  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01',
   clear: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
 };
 

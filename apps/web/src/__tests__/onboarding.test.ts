@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepsInScene } from '../onboarding/store';
+import { checklistDone, stepsInScene } from '../onboarding/store';
 
 const box = (x: number, extra = {}) => ({
   type: 'rectangle',
@@ -23,6 +23,12 @@ const arrow = (x0: number, x1: number, extra = {}) => ({
 });
 
 describe('first-flow checklist', () => {
+  it('is done only when every step is', () => {
+    const done = { box: true, arrow: true, flip: true, summary: true };
+    expect(checklistDone({ done })).toBe(true);
+    expect(checklistDone({ done: { ...done, flip: false } })).toBe(false);
+  });
+
   it('ticks the box for any shape', () => {
     expect(stepsInScene([box(0)])).toEqual(['box']);
     expect(stepsInScene([box(0, { isDeleted: true })])).toEqual([]);

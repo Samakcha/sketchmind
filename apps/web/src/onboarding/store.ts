@@ -69,10 +69,13 @@ export function markStep(step: FlowStep) {
   setOnboarding({ done: { ...current.done, [step]: true } });
 }
 
+/** Every first-flow step is done. */
+export const checklistDone = ({ done }: Pick<Onboarding, 'done'>) =>
+  FLOW_STEPS.every((s) => done[s]);
+
 /** Show the checklist. Starts over if every step was already done. */
 export function showChecklist() {
-  const all = FLOW_STEPS.every((s) => current.done[s]);
-  setOnboarding({ checklist: 'open', ...(all ? { done: NONE_DONE } : {}) });
+  setOnboarding({ checklist: 'open', ...(checklistDone(current) ? { done: NONE_DONE } : {}) });
 }
 
 interface SceneEl {

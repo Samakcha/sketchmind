@@ -2,7 +2,7 @@ import { LuX } from 'react-icons/lu';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 import { EASE } from '../ui/motion';
-import { FLOW_STEPS, setOnboarding, useOnboarding, type FlowStep } from './store';
+import { checklistDone, FLOW_STEPS, setOnboarding, useOnboarding, type FlowStep } from './store';
 
 const LABELS: Record<FlowStep, { label: string; hint: string }> = {
   box: { label: 'Draw a box', hint: 'Press R, then drag on the board.' },
@@ -16,9 +16,10 @@ const LABELS: Record<FlowStep, { label: string; hint: string }> = {
  * folds down to a badge. Goes away by itself a moment after the last tick.
  */
 export function Checklist() {
-  const { checklist, done } = useOnboarding();
+  const onboarding = useOnboarding();
+  const { checklist, done } = onboarding;
   const count = FLOW_STEPS.filter((s) => done[s]).length;
-  const all = count === FLOW_STEPS.length;
+  const all = checklistDone(onboarding);
 
   useEffect(() => {
     if (!all || checklist === 'hidden') return;
@@ -74,7 +75,7 @@ export function Checklist() {
                   className="sm-icon-btn"
                   onClick={() => setOnboarding({ checklist: 'hidden' })}
                   aria-label="Close the checklist"
-                  title="Close (Menu → Help brings it back)"
+                  title="Close (the menu brings it back)"
                 >
                   <LuX size={16} aria-hidden />
                 </button>

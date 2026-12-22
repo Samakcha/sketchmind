@@ -1,4 +1,4 @@
-import { LuSparkles, LuStickyNote } from 'react-icons/lu';
+import { LuLayoutGrid, LuSparkles, LuStickyNote } from 'react-icons/lu';
 import { NotesLayer, type NotesHandle } from '../notes/NotesLayer';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -80,6 +80,7 @@ import { paintRulers, RULER, Rulers, type RulersHandle, type Viewport } from './
 import { TitleBlock } from './TitleBlock';
 import { Checklist } from '../onboarding/Checklist';
 import {
+  checklistDone,
   getOnboarding,
   markStep,
   setOnboarding,
@@ -950,7 +951,7 @@ export function BoardView({
     };
   }, [api, chat.loaded, board.id, applyPlan]);
   const openDialog = useCallback(
-    (name: 'imageExport' | 'jsonExport' | 'help') =>
+    (name: 'imageExport' | 'jsonExport') =>
       api?.updateScene({ appState: { openDialog: { name } } }),
     [api],
   );
@@ -968,24 +969,6 @@ export function BoardView({
     api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   }, [api]);
   const menuItems: (MenuItem | null)[] = [
-    {
-      label: 'All boards',
-      hint: 'Open, rename or start a board',
-      icon: 'boards',
-      onSelect: () => setBoardsOpen(true),
-    },
-    {
-      label: 'Start from an idea…',
-      hint: 'Next steps and a flowchart, drawn for you',
-      icon: 'idea',
-      onSelect: () => setIdeaOpen('flow'),
-    },
-    {
-      label: 'Mind map from a topic…',
-      hint: 'A topic broken into parts, drawn for you',
-      icon: 'idea',
-      onSelect: () => setIdeaOpen('mindmap'),
-    },
     {
       label: 'Settings',
       hint: 'Your name, memory and privacy',
@@ -1012,19 +995,23 @@ export function BoardView({
       onSelect: () => openDialog('imageExport'),
     },
     null,
-    { label: 'Help', hint: 'Shortcuts and tips', icon: 'help', onSelect: () => openDialog('help') },
     {
       label: 'Take the tour again',
       hint: 'A quick look at every feature',
       icon: 'tour',
       onSelect: openTour,
     },
-    {
-      label: 'Show checklist',
-      hint: 'Draw your first flow, step by step',
-      icon: 'checklist',
-      onSelect: showChecklist,
-    },
+    // Gone for good once every step is done.
+    ...(checklistDone(onboarding)
+      ? []
+      : [
+          {
+            label: 'Show checklist',
+            hint: 'Draw your first flow, step by step',
+            icon: 'checklist' as const,
+            onSelect: showChecklist,
+          },
+        ]),
     {
       label: 'Clear board',
       hint: 'Remove everything (undo works)',
@@ -1062,9 +1049,14 @@ export function BoardView({
       text: 'Select part of a drawing and ask the AI to explain it, find gaps, or chat about it.',
     },
     {
+      targets: ['[data-tour="boards"]'],
+      title: 'Your boards',
+      text: 'Open, rename or delete a board here, or start a new one.',
+    },
+    {
       targets: ['.sm-menu-trigger'],
       title: 'Menu',
-      text: 'All your boards, export and settings. Help has this tour and the checklist again.',
+      text: 'Save, export and settings. You can take this tour again from here too.',
     },
   ];
   const closeTour = useCallback(() => {
@@ -1124,6 +1116,7 @@ export function BoardView({
           />
         </div>
         <div className="flex items-center gap-2">
+          {/* Icons only on narrower windows, so they never run into Summarize in the middle. */}
           <div className="sm-segment" role="radiogroup" aria-label="Board colour">
             {(Object.keys(THEMES) as BoardTheme[]).map((t) => (
               <button
@@ -1143,10 +1136,22 @@ export function BoardView({
                   />
                 )}
                 <span className="sm-seg-swatch" style={{ background: THEMES[t].background }} />
-                <span className="relative hidden sm:inline">{t === 'blue' ? 'Blue' : 'Black'}</span>
+                <span className="relative hidden lg:inline">{t === 'blue' ? 'Blue' : 'Black'}</span>
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="sm-btn-ghost"
+            data-active={boardsOpen}
+            onClick={() => setBoardsOpen(true)}
+            title="Open, rename or start a board"
+            aria-label="Boards"
+            data-tour="boards"
+          >
+            <LuLayoutGrid size={15} aria-hidden />
+            <span className="hidden lg:inline">Boards</span>
+          </button>
           <button
             type="button"
             className="sm-btn-ghost"
@@ -1155,7 +1160,7 @@ export function BoardView({
             title={notesOpen ? 'Hide the notepad' : 'Show the notepad'}
           >
             <LuStickyNote size={15} aria-hidden />
-            <span className="hidden sm:inline">Notes</span>
+            <span className="hidden lg:inline">Notes</span>
           </button>
           <button
             type="button"
