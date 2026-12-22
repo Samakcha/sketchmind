@@ -29,8 +29,8 @@ const ROW_GAP = 14;
 type Skeleton = NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>[number];
 
 /** How long crossing a task out takes, and taking the line away again, in ms. */
-const STRIKE_MS = 420;
-const UNSTRIKE_MS = 220;
+const STRIKE_MS = 950;
+const UNSTRIKE_MS = 500;
 
 const newId = () => Math.random().toString(36).slice(2, 12);
 
@@ -147,7 +147,8 @@ export function insertChecklist(api: ExcalidrawAPI, md: string, theme: BoardThem
   return true;
 }
 
-const easeOut = (t: number) => 1 - (1 - t) ** 3;
+/** Starts and stops softly, at an even pace in between. */
+const ease = (t: number) => (1 - Math.cos(Math.PI * Math.min(1, t))) / 2;
 
 /**
  * Tick or untick a task: the tick shows at once, then a line runs through the text (or back
@@ -170,7 +171,7 @@ function animateToggle(api: ExcalidrawAPI, box: ExcalidrawElement): () => void {
 
   const draw = (t: number, record = false) => {
     const last = t >= 1;
-    const progress = done ? easeOut(t) : 1 - easeOut(t);
+    const progress = done ? ease(t) : 1 - ease(t);
     const shapes = text ? strikesFor(text, widths, seeds, progress) : [];
     const strikeAt = (el: Line, i: number): Line => {
       const s = shapes[i];
