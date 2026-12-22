@@ -31,7 +31,8 @@ pen colours that contrast with it: white or black on blue, and blue or white on 
   decision paths, dead ends, loops with no exit), then deeper issues from the AI. Click an issue to select it
   and zoom to it on the canvas.
 - **Turn into tasks**: a to-do list in working order, one section per frame, with open points under
-  "To decide". **Add checklist to board** draws it with boxes you click to tick; ticks are saved and can be undone.
+  "To decide". **Add checklist to board** draws it with boxes you click to tick, which crosses the
+  task out; ticks are saved and can be undone.
 - **Export as document**: the board as a written page with headings, steps and open questions. Copy it or
   download it as a `.md` file named after the board. Notepad sticky notes are not sent to the AI.
 - Answers stream in as Markdown. Node references like `n3` become chips that jump to that shape.

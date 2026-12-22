@@ -3,6 +3,7 @@ import { selectionToGraph } from '@sketchmind/shared';
 import {
   checklistsForAI,
   parseChecklist,
+  strikesFor,
   taskBoxAt,
   toggleTask,
   type TaskData,
@@ -67,6 +68,25 @@ describe('ticking', () => {
   it('leaves a copy of the list alone', () => {
     const els = [...row(), ...row('copy-', 'g2')];
     expect([...toggleTask(els, els[1]!).keys()]).toEqual(['text', 'box', 'tick']);
+  });
+});
+
+describe('strikesFor', () => {
+  const text = { x: 10, y: 0, width: 100, height: 40 };
+
+  it('crosses out one line after the other', () => {
+    expect(strikesFor(text, [100, 50], 0).map((s) => s.width)).toEqual([0, 0]);
+    expect(strikesFor(text, [100, 50], 0.5).map((s) => s.width)).toEqual([75, 0]);
+    const all = strikesFor(text, [100, 50], 1);
+    expect(all.map((s) => s.width)).toEqual([100, 50]);
+    expect(all.map((s) => s.x)).toEqual([10, 10]);
+    expect(all.map((s) => s.y)).toEqual([11, 31]);
+  });
+
+  it('turns with the text', () => {
+    const [s] = strikesFor({ ...text, height: 20, angle: Math.PI / 2 }, [100], 1);
+    expect(s!.x + s!.width / 2).toBeCloseTo(59);
+    expect(s!.y).toBeCloseTo(10);
   });
 });
 

@@ -2,15 +2,15 @@ import type { SceneElement } from '@sketchmind/shared';
 import { stripRefs } from './text';
 
 // Checklists on the board, kept pure so they can be tested without Excalidraw.
-// Each task is a box, a tick (invisible until done) and its text. The three share a
-// `row`, and the whole list is one Excalidraw group.
+// Each task is a box, a tick (invisible until done), its text, and once done a line through
+// every line of that text. They share a `row`, and the whole list is one Excalidraw group.
 
 export type ChecklistLine = { kind: 'heading' | 'task' | 'note'; text: string; done?: boolean };
 
 /** What we store on the elements of a task (Excalidraw keeps `customData` as is). */
 export interface TaskData {
   row: string;
-  part: 'box' | 'tick' | 'text';
+  part: 'box' | 'tick' | 'text' | 'strike';
   done: boolean;
 }
 
@@ -83,7 +83,10 @@ export function taskBoxAt<T extends ChecklistEl>(
   return null;
 }
 
-/** What changes when a checkbox is clicked: element id → its new opacity (if any) and data. */
+/**
+ * What changes when a checkbox is clicked: element id → its new opacity (if any) and data.
+ * The lines through the text are included, but drawing or removing them is up to the caller.
+ */
 export function toggleTask(
   elements: readonly ChecklistEl[],
   box: ChecklistEl,
@@ -104,6 +107,42 @@ export function toggleTask(
     });
   }
   return out;
+}
+
+export interface Strike {
+  x: number;
+  y: number;
+  width: number;
+  angle: number;
+}
+
+/**
+ * The lines that cross out a text, one per line of it, drawn up to `progress` (0 to 1) the way
+ * a pen would: left to right, one line after the other. `widths` are the lines' widths.
+ */
+export function strikesFor(
+  text: Pick<ChecklistEl, 'x' | 'y' | 'width' | 'height' | 'angle'>,
+  widths: readonly number[],
+  progress: number,
+): Strike[] {
+  const angle = text.angle ?? 0;
+  const lineHeight = text.height / Math.max(1, widths.length);
+  const cx = text.x + text.width / 2;
+  const cy = text.y + text.height / 2;
+  let left = widths.reduce((a, b) => a + b, 0) * progress;
+  return widths.map((full, i) => {
+    const width = Math.max(0, Math.min(full, left));
+    left -= width;
+    // Excalidraw turns every element around its own centre: turn this one's centre with the text.
+    const dx = text.x + width / 2 - cx;
+    const dy = text.y + (i + 0.55) * lineHeight - cy;
+    return {
+      x: cx + dx * Math.cos(angle) - dy * Math.sin(angle) - width / 2,
+      y: cy + dx * Math.sin(angle) + dy * Math.cos(angle),
+      width,
+      angle,
+    };
+  });
 }
 
 /**
