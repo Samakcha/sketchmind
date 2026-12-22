@@ -73,20 +73,52 @@ describe('ticking', () => {
 
 describe('strikesFor', () => {
   const text = { x: 10, y: 0, width: 100, height: 40 };
+  const ends = (progress: number) =>
+    strikesFor(text, [100, 50], [1, 2], progress).map((s) => s.points.at(-1)![0]);
 
-  it('crosses out one line after the other', () => {
-    expect(strikesFor(text, [100, 50], 0).map((s) => s.width)).toEqual([0, 0]);
-    expect(strikesFor(text, [100, 50], 0.5).map((s) => s.width)).toEqual([75, 0]);
-    const all = strikesFor(text, [100, 50], 1);
-    expect(all.map((s) => s.width)).toEqual([100, 50]);
-    expect(all.map((s) => s.x)).toEqual([10, 10]);
-    expect(all.map((s) => s.y)).toEqual([11, 31]);
+  it('crosses out one line after the other, a little past the words', () => {
+    expect(ends(0)).toEqual([0, 0]);
+    const [first, second] = ends(0.5);
+    expect(first).toBeGreaterThan(50);
+    expect(second).toBe(0);
+    const all = strikesFor(text, [100, 50], [1, 2], 1);
+    for (const [i, width] of [100, 50].entries()) {
+      const s = all[i]!;
+      expect(s.x).toBeLessThan(10);
+      expect(s.x + s.points.at(-1)![0]).toBeGreaterThan(10 + width);
+    }
+  });
+
+  it('wobbles, but stays on its own line of text', () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const [s] = strikesFor(text, [100, 50], [seed, seed], 1);
+      const ys = s!.points.map((p) => s!.y + p[1]);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.5);
+      expect(Math.min(...ys)).toBeGreaterThan(4);
+      expect(Math.max(...ys)).toBeLessThan(18);
+    }
+  });
+
+  it('keeps its shape while it is drawn', () => {
+    const [half] = strikesFor(text, [100], [7], 0.6);
+    const [full] = strikesFor(text, [100], [7], 1);
+    expect(half!.points.slice(0, 2)).toEqual(full!.points.slice(0, 2));
   });
 
   it('turns with the text', () => {
-    const [s] = strikesFor({ ...text, height: 20, angle: Math.PI / 2 }, [100], 1);
-    expect(s!.x + s!.width / 2).toBeCloseTo(59);
-    expect(s!.y).toBeCloseTo(10);
+    const line = { ...text, height: 20 };
+    const centre = (angle: number) => {
+      const s = strikesFor({ ...line, angle }, [100], [3], 1)[0]!;
+      const ys = s.points.map((p) => p[1]);
+      return [
+        s.x + s.points.at(-1)![0] / 2 - 60,
+        s.y + (Math.min(...ys) + Math.max(...ys)) / 2 - 10,
+      ] as const;
+    };
+    const [x, y] = centre(0);
+    const [tx, ty] = centre(Math.PI / 2);
+    expect(tx).toBeCloseTo(-y);
+    expect(ty).toBeCloseTo(x);
   });
 });
 

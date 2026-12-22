@@ -49,24 +49,25 @@ type Line = ExcalidrawLinearElement;
 
 /** New lines through a task's text, drawn up to `progress`. */
 function newStrikes(text: ExcalidrawTextElement, row: string, progress: number): Line[] {
-  return strikesFor(text, lineWidths(text), progress).map((s) => {
+  const widths = lineWidths(text);
+  const seeds = widths.map(() => Math.floor(Math.random() * 2 ** 31));
+  return strikesFor(text, widths, seeds, progress).map((s, i) => {
     const [el] = convertToExcalidrawElements([
       {
         type: 'line',
         x: s.x,
         y: s.y,
-        points: [
-          [0, 0],
-          [s.width, 0],
-        ],
+        points: s.points,
         strokeColor: text.strokeColor,
         strokeWidth: 2,
         roughness: 0,
+        roundness: { type: 2 },
         groupIds: text.groupIds,
         customData: { smTask: { row, part: 'strike', done: true } },
       } as Skeleton,
     ]);
-    return { ...el, angle: s.angle, frameId: text.frameId } as Line;
+    // The seed is kept on the line, so it's redrawn with the same wobble.
+    return { ...el, seed: seeds[i]!, angle: s.angle, frameId: text.frameId } as Line;
   });
 }
 
@@ -163,22 +164,23 @@ function animateToggle(api: ExcalidrawAPI, box: ExcalidrawElement): () => void {
   const widths = text ? lineWidths(text) : [];
   const old = parts.filter((el): el is Line => taskOf(el)?.part === 'strike');
   const strikes = done && text ? newStrikes(text, task.row, 0) : old;
+  const seeds = strikes.map((el) => el.seed);
   // Lines left from an earlier version of the text would be in the way.
   const stale = new Set(done ? old.map((el) => el.id) : []);
 
   const draw = (t: number, record = false) => {
     const last = t >= 1;
     const progress = done ? easeOut(t) : 1 - easeOut(t);
-    const shapes = text ? strikesFor(text, widths, progress) : [];
+    const shapes = text ? strikesFor(text, widths, seeds, progress) : [];
     const strikeAt = (el: Line, i: number): Line => {
       const s = shapes[i];
       if (!s) return newElementWith(el, { isDeleted: true });
-      const points = [
-        [0, 0],
-        [s.width, 0],
-      ] as unknown as Line['points'];
+      const points = s.points as unknown as Line['points'];
+      const ys = s.points.map((p) => p[1]);
+      const width = s.points.at(-1)![0];
+      const height = Math.max(...ys) - Math.min(...ys);
       const isDeleted = last && !done;
-      return newElementWith(el, { x: s.x, y: s.y, width: s.width, height: 0, points, isDeleted });
+      return newElementWith(el, { x: s.x, y: s.y, width, height, points, isDeleted });
     };
     const elements = api.getSceneElementsIncludingDeleted().flatMap((el): ExcalidrawElement[] => {
       if (stale.has(el.id)) return [newElementWith(el, { isDeleted: true })];

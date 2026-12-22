@@ -112,34 +112,77 @@ export function toggleTask(
 export interface Strike {
   x: number;
   y: number;
-  width: number;
+  /** From the start of the line, like Excalidraw's own points. */
+  points: [number, number][];
   angle: number;
+}
+
+/** Small repeatable random numbers (0 to 1) from a seed. */
+function randomFrom(seed: number) {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Distance between the bends of a crossing-out line. */
+const BEND = 26;
+
+/**
+ * A quick pen stroke across a line of text: a little tilted and wavy, starting just before the
+ * words and running just past them. The same seed always gives the same stroke.
+ */
+function penStroke(width: number, lineHeight: number, seed: number) {
+  const rand = randomFrom(seed);
+  const spread = (size: number) => (rand() * 2 - 1) * size * lineHeight;
+  const before = 2 + rand() * 4;
+  const length = before + width + 3 + rand() * 6;
+  const start = spread(0.07);
+  const tilt = spread(0.11);
+  const wave = (0.05 + rand() * 0.04) * lineHeight;
+  const period = 80 + rand() * 60;
+  const phase = rand() * Math.PI * 2;
+  const yAt = (d: number) =>
+    start + (tilt * d) / length + wave * Math.sin((d / period) * Math.PI * 2 + phase);
+  return { before, length, yAt };
 }
 
 /**
  * The lines that cross out a text, one per line of it, drawn up to `progress` (0 to 1) the way
- * a pen would: left to right, one line after the other. `widths` are the lines' widths.
+ * a pen would: left to right, one line after the other. `widths` are the lines' widths, and
+ * `seeds` decide how each one wobbles.
  */
 export function strikesFor(
   text: Pick<ChecklistEl, 'x' | 'y' | 'width' | 'height' | 'angle'>,
   widths: readonly number[],
+  seeds: readonly number[],
   progress: number,
 ): Strike[] {
   const angle = text.angle ?? 0;
   const lineHeight = text.height / Math.max(1, widths.length);
   const cx = text.x + text.width / 2;
   const cy = text.y + text.height / 2;
-  let left = widths.reduce((a, b) => a + b, 0) * progress;
-  return widths.map((full, i) => {
-    const width = Math.max(0, Math.min(full, left));
-    left -= width;
+  const strokes = widths.map((w, i) => penStroke(w, lineHeight, seeds[i] ?? i));
+  let left = strokes.reduce((sum, s) => sum + s.length, 0) * progress;
+  return strokes.map(({ before, length, yAt }, i) => {
+    const drawn = Math.max(0, Math.min(length, left));
+    left -= drawn;
+    // The bends stay put while the line grows, so it doesn't wriggle as it's drawn.
+    const points: [number, number][] = [[0, 0]];
+    for (let d = BEND; d < drawn - BEND / 4; d += BEND) points.push([d, yAt(d) - yAt(0)]);
+    points.push([drawn, yAt(drawn) - yAt(0)]);
     // Excalidraw turns every element around its own centre: turn this one's centre with the text.
-    const dx = text.x + width / 2 - cx;
-    const dy = text.y + (i + 0.55) * lineHeight - cy;
+    const ys = points.map((p) => p[1]);
+    const midY = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const dx = text.x - before + drawn / 2 - cx;
+    const dy = text.y + (i + 0.55) * lineHeight + yAt(0) + midY - cy;
     return {
-      x: cx + dx * Math.cos(angle) - dy * Math.sin(angle) - width / 2,
-      y: cy + dx * Math.sin(angle) + dy * Math.cos(angle),
-      width,
+      x: cx + dx * Math.cos(angle) - dy * Math.sin(angle) - drawn / 2,
+      y: cy + dx * Math.sin(angle) + dy * Math.cos(angle) - midY,
+      points,
       angle,
     };
   });
