@@ -585,6 +585,23 @@
   .sm-markdown ol {
     list-style: decimal !important;
   }
+  .sm-markdown ul.contains-task-list {
+    list-style: none !important;
+    padding-left: 0 !important;
+  }
+  .sm-markdown .task-list-item {
+    position: relative;
+    padding-left: 1.6em;
+  }
+  .sm-markdown .task-list-item input {
+    position: absolute;
+    left: 0;
+    top: 0.3em;
+  }
+  /* A checkbox on the board under the pointer. */
+  .sm-canvas[data-over-task] canvas {
+    cursor: pointer !important;
+  }
   .sm-markdown li + li {
     margin-top: 0.25em;
   }

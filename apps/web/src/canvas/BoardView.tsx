@@ -66,6 +66,9 @@ import {
   insertNote,
   type ExcalidrawAPI,
 } from './canvasOps';
+import { insertChecklist, watchChecklists } from './checklist';
+import { taskBoxAt } from './checklistModel';
+import { downloadText, fileName } from './text';
 import { QuickSummary } from './QuickSummary';
 import { EditableTitle } from './EditableTitle';
 import { afterPaint, isFlipping, prepareFlip, REST, type Flip } from './flip';
@@ -628,7 +631,7 @@ export function BoardView({
       if (!api) return;
       setPrefs({ panelOpen: true });
       if (action === 'summarize') markStep('summary');
-      const graph = captureGraph(api);
+      const graph = captureGraph(api, action === 'tasks' || action === 'document');
       void ai.start(action, graph, prefs.mode);
     },
     [api, ai, prefs.mode],
@@ -730,6 +733,31 @@ export function BoardView({
   );
   const insert = useCallback(
     (text: string) => api && insertNote(api, text, themeRef.current),
+    [api],
+  );
+
+  const insertTasks = useCallback(
+    (md: string) => {
+      if (api && !insertChecklist(api, md, themeRef.current)) insertNote(api, md, themeRef.current);
+    },
+    [api],
+  );
+  const downloadDocument = useCallback(
+    (md: string) => downloadText(md, fileName(name, 'md'), 'text/markdown'),
+    [name],
+  );
+
+  // Checklists: a click on a box ticks it, and the pointer turns into a hand over one.
+  useEffect(() => (api ? watchChecklists(api) : undefined), [api]);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const onPointerUpdate = useCallback(
+    ({ pointer }: { pointer: { x: number; y: number } }) => {
+      if (!api || !canvasRef.current) return;
+      const over =
+        api.getAppState().activeTool.type === 'selection' &&
+        !!taskBoxAt(api.getSceneElements(), pointer.x, pointer.y);
+      canvasRef.current.toggleAttribute('data-over-task', over);
+    },
     [api],
   );
 
@@ -934,12 +962,7 @@ export function BoardView({
       api.getFiles(),
       'local',
     );
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${name.trim() || 'board'}.excalidraw`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadText(json, fileName(name, 'excalidraw'), 'application/json');
   }, [api, name]);
   const clearBoard = useCallback(() => {
     api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
@@ -1178,7 +1201,12 @@ export function BoardView({
               <canvas ref={peekRef} />
             </span>
           </button>
-          <div className="sm-canvas" data-pen-only={penOnly || undefined} style={{ inset: RULER }}>
+          <div
+            ref={canvasRef}
+            className="sm-canvas"
+            data-pen-only={penOnly || undefined}
+            style={{ inset: RULER }}
+          >
             <div
               ref={gridRef}
               className="sm-grid"
@@ -1189,6 +1217,7 @@ export function BoardView({
               excalidrawAPI={setApi}
               initialData={initialData}
               onChange={onChange}
+              onPointerUpdate={onPointerUpdate}
               theme={spec.excalidrawTheme}
               name={name}
               UIOptions={{
@@ -1256,6 +1285,8 @@ export function BoardView({
           onCancel={ai.cancel}
           onFocus={focus}
           onInsert={insert}
+          onInsertTasks={insertTasks}
+          onDownload={downloadDocument}
           onOpenSettings={() => setSettingsOpen(true)}
           onIdea={() => setIdeaOpen('flow')}
           onMindMap={() => setIdeaOpen('mindmap')}

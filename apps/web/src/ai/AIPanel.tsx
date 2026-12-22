@@ -1,11 +1,12 @@
 import { LuPencilLine, LuSparkles, LuX } from 'react-icons/lu';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AIAction, Issue, PresetMode } from '@sketchmind/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../ui/motion';
 import { ChatView } from './ChatView';
 import { AnswerMarkdown, ErrorBox } from './Markdown';
 import { Thinking, THINKING_PHRASES } from './Thinking';
+import { stripRefs } from '../canvas/text';
 import { ACTION_LABELS, PANEL_ACTIONS, type AIRun } from './useAI';
 import type { ChatTurn } from './useChat';
 
@@ -27,6 +28,10 @@ interface Props {
   onCancel: () => void;
   onFocus: (refs: Record<string, string>, shortIds: string[]) => void;
   onInsert: (text: string) => void;
+  /** Put a task list on the board as a checklist. */
+  onInsertTasks: (markdown: string) => void;
+  /** Save a document as a .md file. */
+  onDownload: (markdown: string) => void;
   onOpenSettings: () => void;
   /** Open "Start from an idea". */
   onIdea: () => void;
@@ -86,6 +91,8 @@ const ACTION_TITLE: Record<AIAction, string> = {
   summarize: 'Compressed context',
   explain: 'Chain of thought',
   find_gaps: 'Edge cases',
+  tasks: 'Task decomposition',
+  document: 'Structured output',
   brief: 'Compressed context',
 };
 
@@ -93,6 +100,8 @@ const ACTION_HINT: Record<AIAction, string> = {
   summarize: 'Sum it up: a TL;DR plus a few bullets',
   explain: 'Walk through the flow step by step',
   find_gaps: 'Find gaps: missing branches, dead ends, loose arrows',
+  tasks: 'Turn it into tasks: a to-do list in working order',
+  document: 'Export it as a document: a written page to share',
   brief: 'A few bullets',
 };
 
@@ -111,6 +120,15 @@ function issuesToMarkdown(run: AIRun): string {
   return lines.join('\n');
 }
 
+/** What Copy, Insert and Download use. Tasks and documents leave the app, so no shape refs. */
+function outputOf(run: AIRun | null): string {
+  if (!run) return '';
+  if (run.action === 'find_gaps') return issuesToMarkdown(run);
+  return run.action === 'tasks' || run.action === 'document'
+    ? `${stripRefs(run.text).trim()}\n`
+    : run.text;
+}
+
 export function AIPanel(props: Props) {
   const { open, onClose, selection, run, mode, showProvider, tab, chat } = props;
   const [copied, setCopied] = useState(false);
@@ -120,7 +138,7 @@ export function AIPanel(props: Props) {
       ? 'Whole board'
       : `${selection.count} item${selection.count === 1 ? '' : 's'} selected`;
 
-  const output = run ? (run.action === 'find_gaps' ? issuesToMarkdown(run) : run.text) : '';
+  const output = outputOf(run);
   const canUseOutput =
     !!run &&
     !busy &&
@@ -271,24 +289,42 @@ export function AIPanel(props: Props) {
                       {startActions}
                     </div>
 
-                    {run && (
-                      <RunView {...props} run={run} busy={busy} showProvider={showProvider} />
-                    )}
+                    <AnswerSlot run={run}>
+                      {run && (
+                        <RunView {...props} run={run} busy={busy} showProvider={showProvider} />
+                      )}
 
-                    {canUseOutput && (
-                      <div className="mt-3 flex gap-2">
-                        <button type="button" className="sm-btn" onClick={copy}>
-                          {copied ? 'Copied ✓' : 'Copy'}
-                        </button>
-                        <button
-                          type="button"
-                          className="sm-btn"
-                          onClick={() => props.onInsert(output)}
-                        >
-                          Insert on board
-                        </button>
-                      </div>
-                    )}
+                      {canUseOutput && (
+                        <div className="mt-3 flex gap-2">
+                          <button type="button" className="sm-btn" onClick={copy}>
+                            {copied ? 'Copied ✓' : 'Copy'}
+                          </button>
+                          {run?.action === 'document' ? (
+                            <button
+                              type="button"
+                              className="sm-btn"
+                              onClick={() => props.onDownload(output)}
+                            >
+                              Download .md
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="sm-btn"
+                              onClick={() =>
+                                run?.action === 'tasks'
+                                  ? props.onInsertTasks(output)
+                                  : props.onInsert(output)
+                              }
+                            >
+                              {run?.action === 'tasks'
+                                ? 'Add checklist to board'
+                                : 'Insert on board'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </AnswerSlot>
                   </>
                 )}
               </div>
@@ -297,6 +333,25 @@ export function AIPanel(props: Props) {
         </motion.aside>
       )}
     </AnimatePresence>
+  );
+}
+
+/**
+ * Holds the answer. It starts below the buttons, so each new run scrolls it to the top
+ * (it is always tall enough for that), rather than writing out of sight.
+ */
+function AnswerSlot({ run, children }: { run: AIRun | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const graph = run?.graph;
+  useEffect(() => {
+    if (!graph) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ref.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+  }, [graph]);
+  return (
+    <div ref={ref} className={run ? 'min-h-[calc(100dvh-160px)]' : undefined}>
+      {children}
+    </div>
   );
 }
 
