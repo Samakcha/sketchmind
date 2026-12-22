@@ -1,0 +1,133 @@
+import type { SceneElement } from '@sketchmind/shared';
+import { stripRefs } from './text';
+
+// Checklists on the board, kept pure so they can be tested without Excalidraw.
+// Each task is a box, a tick (invisible until done) and its text. The three share a
+// `row`, and the whole list is one Excalidraw group.
+
+export type ChecklistLine = { kind: 'heading' | 'task' | 'note'; text: string; done?: boolean };
+
+/** What we store on the elements of a task (Excalidraw keeps `customData` as is). */
+export interface TaskData {
+  row: string;
+  part: 'box' | 'tick' | 'text';
+  done: boolean;
+}
+
+/** An element as far as checklists care. */
+export interface ChecklistEl {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle?: number;
+  isDeleted?: boolean;
+  groupIds?: readonly string[];
+  customData?: Record<string, unknown>;
+}
+
+export const DONE_TEXT_OPACITY = 50;
+
+/** The AI's task list as lines to draw. Headings without anything under them are dropped. */
+export function parseChecklist(md: string): ChecklistLine[] {
+  const lines: ChecklistLine[] = [];
+  for (const raw of md.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('```')) continue;
+    const task = line.match(/^(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.+)$/);
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    const text = stripRefs(task?.[2] ?? heading?.[1] ?? line.replace(/^(?:[-*+]|\d+[.)])\s+/, ''))
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .trim();
+    if (!text) continue;
+    if (task) lines.push({ kind: 'task', text, done: task[1] !== ' ' });
+    else lines.push({ kind: heading ? 'heading' : 'note', text });
+  }
+  return lines.filter(
+    (l, i) => l.kind !== 'heading' || (lines[i + 1] && lines[i + 1]!.kind !== 'heading'),
+  );
+}
+
+export function taskOf(el: { customData?: Record<string, unknown> }): TaskData | null {
+  const t = el.customData?.smTask as Partial<TaskData> | undefined;
+  return t && typeof t.row === 'string' && t.part ? (t as TaskData) : null;
+}
+
+const isListPart = (el: { customData?: Record<string, unknown> }) =>
+  !!el.customData?.smChecklist || !!taskOf(el);
+
+const SLACK = 5;
+
+/** The checkbox under a point on the board, topmost first, or null. */
+export function taskBoxAt<T extends ChecklistEl>(
+  elements: readonly T[],
+  x: number,
+  y: number,
+): T | null {
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const el = elements[i]!;
+    if (el.isDeleted || taskOf(el)?.part !== 'box') continue;
+    // Turn the point back by the box's own rotation around its centre.
+    const dx = x - (el.x + el.width / 2);
+    const dy = y - (el.y + el.height / 2);
+    const cos = Math.cos(-(el.angle ?? 0));
+    const sin = Math.sin(-(el.angle ?? 0));
+    if (
+      Math.abs(dx * cos - dy * sin) <= el.width / 2 + SLACK &&
+      Math.abs(dx * sin + dy * cos) <= el.height / 2 + SLACK
+    )
+      return el;
+  }
+  return null;
+}
+
+/** What changes when a checkbox is clicked: element id → its new opacity (if any) and data. */
+export function toggleTask(
+  elements: readonly ChecklistEl[],
+  box: ChecklistEl,
+): Map<string, { opacity?: number; customData: Record<string, unknown> }> {
+  const task = taskOf(box);
+  const out = new Map<string, { opacity?: number; customData: Record<string, unknown> }>();
+  if (!task) return out;
+  const done = !task.done;
+  for (const el of elements) {
+    const t = taskOf(el);
+    if (!t || t.row !== task.row) continue;
+    // A copied list has the same rows but its own group, so it ticks on its own.
+    if (box.groupIds?.length && !el.groupIds?.some((g) => box.groupIds!.includes(g))) continue;
+    out.set(el.id, {
+      customData: { ...el.customData, smTask: { ...t, done } },
+      ...(t.part === 'tick' ? { opacity: done ? 100 : 0 } : {}),
+      ...(t.part === 'text' ? { opacity: done ? DONE_TEXT_OPACITY : 100 } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Checklists as the AI should see them: "[x] Task" notes, without the loose boxes and ticks.
+ * With `omit`, they're left out (so tasks aren't made from an earlier task list), unless
+ * there is nothing else to look at.
+ */
+export function checklistsForAI<T extends SceneElement & { customData?: Record<string, unknown> }>(
+  elements: readonly T[],
+  selected: Set<string>,
+  omit: boolean,
+): T[] {
+  if (omit) {
+    const rest = elements.filter((el) => !isListPart(el));
+    if (rest.some((el) => !el.isDeleted && (!selected.size || selected.has(el.id)))) return rest;
+  }
+  const out: T[] = [];
+  for (const el of elements) {
+    const t = taskOf(el);
+    if (!t) out.push(el);
+    else if (t.part === 'text') {
+      const text = `[${t.done ? 'x' : ' '}] ${el.originalText ?? el.text ?? ''}`;
+      out.push({ ...el, text, originalText: text });
+    }
+  }
+  return out;
+}

@@ -55,6 +55,16 @@ describe('POST /api/ai', () => {
     expect(provider.calls[0]!.system).toContain('Never more than 6');
   });
 
+  it.each([
+    ['tasks', 'TURN THE BOARD INTO TASKS'],
+    ['document', 'WRITE THE BOARD UP AS A DOCUMENT'],
+  ])('runs %s with its own prompt', async (action, task) => {
+    const { call, provider } = setup([{ reply: 'ok' }]);
+    const ev = await events(await call({ action, graph }));
+    expect(provider.calls[0]!.system).toContain(task);
+    expect(ev.map((e) => e.event)).toEqual(['meta', 'delta', 'done']);
+  });
+
   it('streams a summary with the provider name', async () => {
     const { call } = setup();
     const res = await call({ action: 'summarize', graph });

@@ -2,7 +2,14 @@ import { z } from 'zod';
 import { NODE_KINDS } from '../graph/types';
 import { MEMORY_LIMITS } from '../memory';
 
-export const AI_ACTIONS = ['summarize', 'explain', 'find_gaps', 'brief'] as const;
+export const AI_ACTIONS = [
+  'summarize',
+  'explain',
+  'find_gaps',
+  'tasks',
+  'document',
+  'brief',
+] as const;
 export type AIAction = (typeof AI_ACTIONS)[number];
 
 export const PRESET_MODES = ['general', 'student', 'developer', 'product'] as const;

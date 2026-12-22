@@ -30,8 +30,12 @@ pen colours that contrast with it: white or black on blue, and blue or white on 
 - **Find gaps**: instant code checks first (dangling arrows, orphans, decisions missing a branch, unlabeled
   decision paths, dead ends, loops with no exit), then deeper issues from the AI. Click an issue to select it
   and zoom to it on the canvas.
+- **Turn into tasks**: a to-do list in working order, one section per frame, with open points under
+  "To decide". **Add checklist to board** draws it with boxes you click to tick; ticks are saved and can be undone.
+- **Export as document**: the board as a written page with headings, steps and open questions. Copy it or
+  download it as a `.md` file named after the board. Notepad sticky notes are not sent to the AI.
 - Answers stream in as Markdown. Node references like `n3` become chips that jump to that shape.
-  **Copy** and **Insert on board** work on every answer.
+  **Copy** and **Insert on board** work on the answers (a document has **Download .md** instead).
 - The server tries Gemini, then Groq, then OpenRouter (Ollama works for local development). It falls back
   automatically on errors, timeouts or rate limits; if a provider is slow to start (5 seconds by default) it
   also asks the next one and keeps whichever answers first, and it applies per-IP rate limits, input size limits and a
@@ -41,7 +45,7 @@ pen colours that contrast with it: white or black on blue, and blue or white on 
 
 ## Assistant chat (Phase 2)
 
-- The AI panel has two tabs: **Actions** (the three buttons above) and **Chat**.
+- The AI panel has two tabs: **Actions** (the buttons above) and **Chat**.
 - In Chat you can ask anything about the board. The question goes with the current selection, or the whole
   board when nothing is selected; the line above the input says which. Answers stream in, cite shapes as
   chips you can click, and can be copied or inserted on the board.

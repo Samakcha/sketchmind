@@ -16,7 +16,7 @@ export interface AIRun {
   graph: BoardGraph;
   scopeLabel: string;
   status: AIStatus;
-  /** Markdown for summarize / explain. */
+  /** Markdown for every action except find gaps. */
   text: string;
   /** Find gaps: instant code checks first, AI issues added when they arrive. */
   issues: Issue[];
@@ -32,11 +32,13 @@ export const ACTION_LABELS: Record<AIAction, string> = {
   summarize: 'Summarize',
   explain: 'Explain the flow',
   find_gaps: 'Find gaps',
+  tasks: 'Turn into tasks',
+  document: 'Export as document',
   brief: 'Quick summary',
 };
 
 /** The actions with a button in the AI panel (the quick summary lives in the top bar). */
-export const PANEL_ACTIONS: AIAction[] = ['summarize', 'explain', 'find_gaps'];
+export const PANEL_ACTIONS: AIAction[] = ['summarize', 'explain', 'find_gaps', 'tasks', 'document'];
 
 export function useAI() {
   const [run, setRun] = useState<AIRun | null>(null);

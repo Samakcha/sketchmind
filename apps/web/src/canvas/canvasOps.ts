@@ -6,7 +6,9 @@ import {
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { selectionToGraph, type BoardGraph } from '@sketchmind/shared';
+import { checklistsForAI } from './checklistModel';
 import { findFreeSpot } from './freeSpot';
+import { stripRefs } from './text';
 import { THEMES, type BoardTheme } from '../theme/blueprint';
 
 export type ExcalidrawAPI = ExcalidrawImperativeAPI;
@@ -19,14 +21,21 @@ export function selectedIdsOf(api: ExcalidrawAPI): Set<string> {
   );
 }
 
-/** Snapshot the current selection (or whole board) as a graph. */
-export function captureGraph(api: ExcalidrawAPI): BoardGraph {
-  return selectionToGraph(api.getSceneElements(), selectedIdsOf(api));
+/**
+ * Snapshot the current selection (or whole board) as a graph. `omitChecklists` leaves out
+ * task lists the AI made earlier, for actions that write the board up afresh.
+ */
+export function captureGraph(api: ExcalidrawAPI, omitChecklists = false): BoardGraph {
+  const selected = selectedIdsOf(api);
+  return selectionToGraph(
+    checklistsForAI(api.getSceneElements(), selected, omitChecklists),
+    selected,
+  );
 }
 
 /** Snapshot the whole board as a graph, ignoring the selection. */
 export function captureWholeBoard(api: ExcalidrawAPI): BoardGraph {
-  return selectionToGraph(api.getSceneElements(), new Set());
+  return selectionToGraph(checklistsForAI(api.getSceneElements(), new Set(), false), new Set());
 }
 
 /** Select the elements behind these short ids and zoom to them. Colours are never changed. */
@@ -56,9 +65,8 @@ export function focusShortIds(
 
 /** Markdown → plain text that reads well as a note on the board. */
 export function markdownToPlain(md: string): string {
-  return md
+  return stripRefs(md)
     .replace(/```[a-z]*\n?/gi, '')
-    .replace(/\s*\[(n|a|g)\d+\]/g, '')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/__(.+?)__/g, '$1')
@@ -92,11 +100,30 @@ export function wrapText(text: string, width = 64): string {
     .join('\n');
 }
 
-/**
- * Add `text` as a note next to the current selection (or to the right of everything),
- * moved down or aside if that spot is already taken.
- */
+/** Add `text` as a note next to the current selection (or to the right of everything). */
 export function insertNote(api: ExcalidrawAPI, text: string, theme: BoardTheme) {
+  const [note] = convertToExcalidrawElements([
+    {
+      type: 'text',
+      x: 0,
+      y: 0,
+      text: wrapText(markdownToPlain(text)),
+      fontSize: 16,
+      strokeColor: THEMES[theme].defaultPen.hex,
+    },
+  ]);
+  if (note) placeOnBoard(api, [note]);
+}
+
+/**
+ * Put new elements next to the current selection (or to the right of everything), moved
+ * down or aside if that spot is already taken. They end up selected and in view.
+ */
+export function placeOnBoard(
+  api: ExcalidrawAPI,
+  added: readonly ExcalidrawElement[],
+  selectedGroupIds: Record<string, boolean> = {},
+) {
   const all = api.getSceneElements();
   const selected = selectedIdsOf(api);
   const anchor: readonly ExcalidrawElement[] = selected.size
@@ -113,30 +140,23 @@ export function insertNote(api: ExcalidrawAPI, text: string, theme: BoardTheme) 
     x = -scrollX + width / zoom.value / 4;
     y = -scrollY + height / zoom.value / 4;
   }
-  const [note] = convertToExcalidrawElements([
-    {
-      type: 'text',
-      x,
-      y,
-      text: wrapText(markdownToPlain(text)),
-      fontSize: 16,
-      strokeColor: THEMES[theme].defaultPen.hex,
-    },
-  ]);
-  if (!note) return;
-  // Don't drop the note on top of other shapes: slide it to the nearest empty spot.
+  // Don't drop them on top of other shapes: slide to the nearest empty spot.
   const taken = all
     .filter((el) => !el.isDeleted)
     .map((el) => {
       const [x1, y1, x2, y2] = getCommonBounds([el]);
       return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
     });
-  const spot = findFreeSpot(taken, { width: note.width, height: note.height }, { x, y });
-  const placed = { ...note, ...spot };
+  const [x1, y1, x2, y2] = getCommonBounds(added);
+  const spot = findFreeSpot(taken, { width: x2 - x1, height: y2 - y1 }, { x, y });
+  const placed = added.map((el) => ({ ...el, x: el.x - x1 + spot.x, y: el.y - y1 + spot.y }));
   api.updateScene({
-    elements: [...api.getSceneElementsIncludingDeleted(), placed],
-    appState: { selectedElementIds: { [placed.id]: true } },
+    elements: [...api.getSceneElementsIncludingDeleted(), ...placed],
+    appState: {
+      selectedElementIds: Object.fromEntries(placed.map((el) => [el.id, true as const])),
+      selectedGroupIds,
+    },
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
-  api.scrollToContent([placed], { animate: true, duration: 300 });
+  api.scrollToContent(placed, { animate: true, duration: 300 });
 }
