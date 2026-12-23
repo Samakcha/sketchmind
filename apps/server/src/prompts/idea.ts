@@ -1,5 +1,6 @@
-import { MINDMAP_LIMITS, type IdeaRequest, type PresetMode } from '@sketchmind/shared';
+import type { IdeaRequest, PresetMode } from '@sketchmind/shared';
 import { memorySection } from './chat';
+import { MINDMAP_JSON, MINDMAP_RULES } from './mindmap';
 import { modeHint } from './shared';
 
 const ROLE = `You are the planning assistant inside Sketchmind, a whiteboard app. The user describes an idea they want to act on.`;
@@ -44,14 +45,9 @@ export function ideaMindMapSystem(mode: PresetMode, memories?: string[]) {
   return `You are the mind map assistant inside Sketchmind, a whiteboard app. The user gives a topic, or something they're working on, and wants it broken into parts on their board.${modeHint(mode)}${memorySection(memories)}
 
 Task: a mind map of the topic.
-- center: the topic in 1 to 4 words.
-- 3 to ${MINDMAP_LIMITS.maxBranches - 2} branches: the main parts, each a short label (1 to 4 words).
-- Under each branch, 2 to 5 topics (short labels), and under a topic up to 3 details only where a fact or example really helps (a few words each).
-- At most ${MINDMAP_LIMITS.maxNodes - 20} labels in all. Labels of at most ${MINDMAP_LIMITS.maxLabel} characters, no full sentences, no numbering.
-- Style: give 3 or 4 branches a fill, each a different one of "yellow", "green", "blue", "pink", so the map is easy to scan. Use "hatch" with "color": "orange" for at most one branch that matters most or is the hardest part. Leave out color and fill otherwise.
-- Be accurate; for study topics, use the terms a textbook would.
+${MINDMAP_RULES}
 Reply with JSON only, no other text:
-{"title": "...", "summary": "one sentence", "center": "...", "branches": [{"label": "...", "fill": "yellow", "topics": [{"label": "...", "details": ["..."]}]}]}`;
+${MINDMAP_JSON}`;
 }
 
 export const ideaUser = (req: Pick<IdeaRequest, 'idea' | 'answers'>) => ideaBlock(req);

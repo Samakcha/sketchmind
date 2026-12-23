@@ -165,3 +165,38 @@ export function parseMindMap(raw: string): SharedMindMap | null {
   });
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * Split a chat answer into the text to show and the mind map it asks the app to draw: a
+ * ```mindmap block (or a ```json one holding a map). Works while the answer streams: from the
+ * first characters of a block on, it is hidden and `drawing` is true.
+ */
+export function extractMindMap(raw: string): {
+  text: string;
+  /** A map is being written or is complete. */
+  drawing: boolean;
+  /** The finished map; null if there is none, or it can't be used. */
+  map: SharedMindMap | null;
+} {
+  const open = /```[ \t]*(mindmap|json)\b[^\n]*(?:\n|$)/i.exec(raw);
+  if (open) {
+    const rest = raw.slice(open.index + open[0].length);
+    const close = rest.indexOf('```');
+    const body = close < 0 ? rest : rest.slice(0, close);
+    const isMap = open[1]!.toLowerCase() === 'mindmap' || /"(center|branches)"\s*:/.test(body);
+    if (isMap) {
+      const after = close < 0 ? '' : rest.slice(close + 3);
+      const text = `${raw.slice(0, open.index).trimEnd()}\n\n${after.trim()}`.trim();
+      return { text, drawing: true, map: parseMindMap(body) };
+    }
+    return { text: raw, drawing: false, map: null };
+  }
+  // The opening line of a block, still being typed. (An even number of fences means the
+  // last one closes a block, so it stays.)
+  const tail = /(?:^|\n)(`{1,3})[ \t]*([a-z]*)$/i.exec(raw);
+  const opening = tail && (tail[1]!.length < 3 || raw.split('```').length % 2 === 0);
+  const word = tail?.[2]?.toLowerCase() ?? '';
+  if (tail && opening && ('mindmap'.startsWith(word) || 'json'.startsWith(word)))
+    return { text: raw.slice(0, tail.index).trimEnd(), drawing: false, map: null };
+  return { text: raw, drawing: false, map: null };
+}

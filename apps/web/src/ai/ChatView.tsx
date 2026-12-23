@@ -200,7 +200,7 @@ export function ChatView(props: Props) {
             rows={1}
             value={draft}
             maxLength={MAX_QUESTION_CHARS}
-            placeholder="Ask about your board…"
+            placeholder="Ask, or say “mind map of…”"
             aria-label="Ask about your board"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKeyDown}
@@ -291,9 +291,9 @@ function AssistantTurn({
           onFocus={(ids) => onFocus(refs, ids)}
         />
       )}
-      {turn.status && !typed.text && (
+      {turn.status && (turn.drawing || !typed.text) && (
         <div className="mt-1">
-          <Thinking phrases={THINKING_PHRASES.chat} />
+          <Thinking phrases={turn.drawing ? THINKING_PHRASES.mindmap : THINKING_PHRASES.chat} />
         </div>
       )}
       {turn.error && !typed.typing && <ErrorBox error={turn.error} />}

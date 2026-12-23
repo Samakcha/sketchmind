@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMindMap, parseQuestions, splitPlan } from '../idea';
+import { extractMindMap, parseMindMap, parseQuestions, splitPlan } from '../idea';
 import { MINDMAP_LIMITS, mindMapSize } from '../shared';
 
 describe('idea → flow', () => {
@@ -78,5 +78,35 @@ describe('parseMindMap', () => {
     expect(parseMindMap('{"center":"A","branches":[]}')).toBeNull();
     expect(parseMindMap('{"branches":[{"label":"A"}]}')).toBeNull();
     expect(parseMindMap('{broken')).toBeNull();
+  });
+});
+
+describe('extractMindMap', () => {
+  const json = '{"title":"Tea","center":"Tea","branches":[{"label":"Green"},{"label":"Black"}]}';
+  const answer = `Here is a map of tea.\n\n\`\`\`mindmap\n${json}\n\`\`\``;
+
+  it('splits the sentence from the map', () => {
+    const r = extractMindMap(answer);
+    expect(r.text).toBe('Here is a map of tea.');
+    expect(r.drawing).toBe(true);
+    expect(r.map?.branches.map((b) => b.label)).toEqual(['Green', 'Black']);
+  });
+
+  it('never shows any of the block while it streams', () => {
+    for (let i = 1; i <= answer.length; i++) {
+      const { text } = extractMindMap(answer.slice(0, i));
+      expect('Here is a map of tea.').toContain(text.trim());
+    }
+  });
+
+  it('accepts a json block that holds a map, but leaves other code alone', () => {
+    expect(extractMindMap(`\`\`\`json\n${json}\n\`\`\``).map?.center).toBe('Tea');
+    for (const code of ['Try:\n```json\n{"a": 1}\n```', 'Use `npm`', 'Run:\n```\nls\n```'])
+      expect(extractMindMap(code)).toEqual({ text: code, drawing: false, map: null });
+  });
+
+  it('reports a map that was cut off as drawing without a map', () => {
+    const r = extractMindMap(answer.slice(0, -30));
+    expect(r).toEqual({ text: 'Here is a map of tea.', drawing: true, map: null });
   });
 });
