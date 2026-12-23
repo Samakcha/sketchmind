@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CHAT_LIMITS,
   extractMemories,
+  extractMindMap,
+  mindMapToMarkdown,
   type BoardGraph,
   type ChatMessage,
   type PresetMode,
+  type SharedMindMap,
 } from '@sketchmind/shared';
 import { loadChat, newBoardId, saveChat, type StoredChatMessage } from '../boards/db';
 import { memoryStore } from '../memory/store';
@@ -13,6 +16,8 @@ import { AIRequestError, streamChat } from './client';
 
 export interface ChatTurn extends StoredChatMessage {
   status?: 'loading' | 'streaming';
+  /** A mind map is being written and drawn. */
+  drawing?: boolean;
   error?: { code: string; message: string; retryAfterSeconds?: number };
 }
 
@@ -50,11 +55,13 @@ export function toHistory(turns: StoredChatMessage[]): ChatMessage[] {
 const forStorage = (turns: ChatTurn[]): StoredChatMessage[] =>
   turns
     .filter((t) => t.role === 'user' || t.content.trim())
-    .map(({ status: _s, error: _e, ...t }) => t);
+    .map(({ status: _s, error: _e, drawing: _d, ...t }) => t);
 
 export interface SendOptions {
   /** The answer is a summary of the whole board: remember it as this board's summary. */
   boardSummary?: boolean;
+  /** Draws a mind map the user asked for. Without it, the map only shows as an outline. */
+  onMindMap?: (map: SharedMindMap) => Promise<void>;
 }
 
 /** The assistant conversation for one board, kept in IndexedDB with the board. */
@@ -165,8 +172,8 @@ export function useChat(boardId: string) {
             onDelta: (d) => {
               if (abortRef.current !== controller) return;
               raw += d;
-              const { clean } = extractMemories(raw);
-              patch({ status: 'streaming', content: clean });
+              const { text: shown, drawing } = extractMindMap(extractMemories(raw).clean);
+              patch({ status: 'streaming', content: shown, drawing });
             },
           },
           controller.signal,
@@ -174,7 +181,21 @@ export function useChat(boardId: string) {
         if (abortRef.current === controller) {
           abortRef.current = null;
           const { clean, facts } = extractMemories(raw);
-          patch({ status: undefined, content: clean }, true);
+          const answer = extractMindMap(clean);
+          if (answer.map) {
+            await opts.onMindMap?.(answer.map).catch(() => {});
+            // The outline stays in the chat, so follow-up questions have the map as context.
+            const content = `${answer.text}\n\n${mindMapToMarkdown(answer.map)}`.trim();
+            patch({ status: undefined, drawing: false, content }, true);
+          } else if (answer.drawing) {
+            const error = {
+              code: 'invalid_output',
+              message: "The mind map came back garbled, so it wasn't drawn. Please try again.",
+            };
+            patch({ status: undefined, drawing: false, content: answer.text, error }, true);
+          } else {
+            patch({ status: undefined, drawing: false, content: clean }, true);
+          }
           if (memoryOn) {
             const added = await memoryStore.addFacts(facts).catch(() => []);
             if (added.length)
@@ -196,7 +217,7 @@ export function useChat(boardId: string) {
                   : {}),
               }
             : { code: 'unknown', message: 'Something went wrong. Try again.' };
-        patch((t) => ({ status: undefined, error, partial: !!t.content }), true);
+        patch((t) => ({ status: undefined, drawing: false, error, partial: !!t.content }), true);
       }
     },
     [commit, boardId],
@@ -284,7 +305,7 @@ export function useChat(boardId: string) {
       (all) =>
         all
           .filter((t) => !(t.status && !t.content))
-          .map((t) => (t.status ? { ...t, status: undefined, partial: true } : t)),
+          .map((t) => (t.status ? { ...t, status: undefined, drawing: false, partial: true } : t)),
       true,
     );
   }, [commit]);

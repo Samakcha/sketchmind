@@ -641,7 +641,13 @@ export function BoardView({
   const ask = useCallback(
     (question: string) => {
       if (!api) return;
-      void chat.send(question, captureGraph(api), prefs.mode, name);
+      void chat.send(question, captureGraph(api), prefs.mode, name, {
+        onMindMap: async (map) => {
+          const t = themeRef.current;
+          const drawn = await drawMindMap(api, map, map.title, t).catch(() => false);
+          if (!drawn) insertNote(api, mindMapToMarkdown(map), t);
+        },
+      });
     },
     [api, chat, prefs.mode, name],
   );

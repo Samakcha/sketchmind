@@ -50,6 +50,9 @@ pen colours that contrast with it: white or black on blue, and blue or white on 
 - In Chat you can ask anything about the board. The question goes with the current selection, or the whole
   board when nothing is selected; the line above the input says which. Answers stream in, cite shapes as
   chips you can click, and can be copied or inserted on the board.
+- Ask for a mind map ("make a mind map of photosynthesis", "turn this into a mind map") and it's drawn on the
+  board, next to what's there, with its outline in the chat. Ask for a change and the new version is drawn beside
+  the old one. The model writes the map as a `mindmap` code block in its answer, which the app reads and draws.
 - Each board keeps its own conversation in IndexedDB, next to the board. Deleting a board deletes its chat,
   and **Clear chat** empties it.
 - The server route is `POST /api/chat`. It uses the same provider chain, rate limits and size limits as

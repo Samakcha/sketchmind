@@ -48,6 +48,13 @@ async function events(res: Response) {
 const ask = (content: string): ChatMessage => ({ role: 'user', content });
 
 describe('POST /api/chat', () => {
+  it('tells the model how to draw a mind map, on an empty board too', async () => {
+    const { call, provider } = setup();
+    await (await call({ graph: empty, messages: [ask('Mind map of tea')] })).text();
+    expect(provider.calls[0]!.system).toContain('```mindmap');
+    expect(provider.calls[0]!.system).toContain('"branches"');
+  });
+
   it('streams an answer and sends the board and history to the model', async () => {
     const { call, provider } = setup();
     const messages: ChatMessage[] = [

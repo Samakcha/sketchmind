@@ -5,13 +5,14 @@ import { EASE } from '../ui/motion';
 import { MORPH_SHAPES } from './morphShapes';
 
 /** What the AI is "doing" while it works, rotated so a long wait doesn't feel stuck. */
-export const THINKING_PHRASES: Record<AIAction | 'chat', string[]> = {
+export const THINKING_PHRASES: Record<AIAction | 'chat' | 'mindmap', string[]> = {
   summarize: ['Reading your board…', 'Picking out the main ideas…', 'Writing it up…'],
   explain: ['Finding where it starts…', 'Following the arrows…', 'Tracing each branch…'],
   find_gaps: ['Checking every branch…', 'Looking for dead ends…', 'Looking for loose arrows…'],
   tasks: ['Reading your board…', 'Working out what comes first…', 'Writing the to-do list…'],
   document: ['Reading your board…', 'Sorting it into sections…', 'Writing it up…'],
   brief: ['Reading your board…', 'Picking out what matters…', 'Boiling it down…'],
+  mindmap: ['Finding the main parts…', 'Sorting out the branches…', 'Drawing your mind map…'],
   chat: ['Reading your board…', 'Thinking it through…', 'Putting an answer together…'],
 };
 
